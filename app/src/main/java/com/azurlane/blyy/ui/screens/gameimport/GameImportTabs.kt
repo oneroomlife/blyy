@@ -44,13 +44,17 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -771,6 +775,7 @@ internal fun LibraryTab(
     onOpen: (GameAssetInfo) -> Unit,
     onDetail: (GameAssetInfo) -> Unit,
     onRequestRename: (GameAssetInfo) -> Unit,
+    onExport: (List<GameAssetInfo>) -> Unit,
     onGoBundles: () -> Unit
 ) {
     // 排序结果由 ViewModel 在后台算好（state.sortedAssets），这里只做一次类型筛选。
@@ -845,6 +850,7 @@ internal fun LibraryTab(
         if (selectionMode) {
             LibrarySelectionBar(
                 selectedCount = selected.size,
+                selectedSizeText = viewModel.formatSize(selected.values.sumOf { it.sizeBytes }),
                 allSelected = assets.isNotEmpty() && selected.size == assets.size,
                 singleSelected = selected.size == 1,
                 onToggleAll = {
@@ -862,6 +868,13 @@ internal fun LibraryTab(
                 },
                 onDetail = {
                     selected.values.singleOrNull()?.let(onDetail)
+                },
+                onExport = {
+                    if (selected.isNotEmpty()) {
+                        val targets = selected.values.toList()
+                        exitSelection()
+                        onExport(targets)
+                    }
                 },
                 onDelete = { confirmBatchDelete = true },
                 onExit = { exitSelection() }
@@ -920,12 +933,35 @@ internal fun LibraryTab(
             ) {
                 // 库容量概览：告诉用户当前占用，避免「导入了很多但不知道占多少」
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        "共 ${assets.size} 个资源 · 占用 ${remember(totalBytes) { viewModel.formatSize(totalBytes) }}",
-                        style = AppTypography.CaptionSmall,
-                        color = secondaryTextColor(),
-                        modifier = Modifier.padding(top = AppSpacing.Xs, bottom = AppSpacing.Xs)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = AppSpacing.Xs, bottom = AppSpacing.Xs),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "共 ${assets.size} 个资源 · 占用 ${remember(totalBytes) { viewModel.formatSize(totalBytes) }}",
+                            style = AppTypography.CaptionSmall,
+                            color = secondaryTextColor(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        // 长按卡片也能进入多选；这里再给一个显式入口，避免新用户不知道如何「选中导出」。
+                        if (!selectionMode) {
+                            TextButton(
+                                onClick = { selectionMode = true },
+                                contentPadding = PaddingValues(horizontal = 8.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text("多选", style = AppTypography.LabelSmall)
+                            }
+                        }
+                    }
                 }
                 // contentType 按类型分组：同类型卡片尺寸一致，网格能直接复用、少测一次
                 items(assets, key = { keyOf(it) }, contentType = { it.kind.key }) { asset ->
@@ -956,17 +992,19 @@ internal fun LibraryTab(
 /**
  * 资源库多选工具条。
  *
- * 只在多选态出现：已选数量 + 全选/取消全选 + 详情（单选）+ 重命名（单选）+ 删除 + 退出。
- * 重命名与详情对多选无意义，因此仅在恰好选中 1 个时可用（置灰而非隐藏，避免控件跳动）。
+ * 只在多选态出现：第一行是数量/体积与全选、退出；第二行是四个等宽动作按钮。
+ * 「导出」作为主操作高亮，重命名与详情仅在恰好选中 1 个时可用。
  */
 @Composable
 private fun LibrarySelectionBar(
     selectedCount: Int,
+    selectedSizeText: String,
     allSelected: Boolean,
     singleSelected: Boolean,
     onToggleAll: () -> Unit,
     onRename: () -> Unit,
     onDetail: () -> Unit,
+    onExport: () -> Unit,
     onDelete: () -> Unit,
     onExit: () -> Unit
 ) {
@@ -975,52 +1013,139 @@ private fun LibrarySelectionBar(
             .fillMaxWidth()
             .padding(horizontal = AppSpacing.Screen.Horizontal, vertical = AppSpacing.Xs),
         shape = RoundedCornerShape(AppSpacing.Corner.Lg),
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
         border = BorderStroke(
             AppSpacing.Border.Thin,
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
-        )
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
+        ),
+        tonalElevation = AppElevation.Level1
     ) {
-        Row(
-            modifier = Modifier.padding(start = AppSpacing.Md, end = AppSpacing.Xs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(AppSpacing.Xs)
-        ) {
-            Text(
-                "已选 $selectedCount",
-                style = AppTypography.LabelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
+        Column(
+            modifier = Modifier.padding(
+                start = AppSpacing.Md,
+                end = AppSpacing.Sm,
+                top = AppSpacing.Sm,
+                bottom = AppSpacing.Sm
             )
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onToggleAll) {
-                Text(
-                    if (allSelected) "取消全选" else "全选",
-                    style = AppTypography.LabelMedium
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "已选 $selectedCount 个资源",
+                        style = AppTypography.LabelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        "共 $selectedSizeText · 将导出为标准格式 ZIP",
+                        style = AppTypography.CaptionSmall,
+                        color = secondaryTextColor(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                TextButton(
+                    onClick = onToggleAll,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.height(34.dp)
+                ) {
+                    Text(
+                        if (allSelected) "取消全选" else "全选",
+                        style = AppTypography.LabelMedium
+                    )
+                }
+                IconButton(onClick = onExit, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "退出多选",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                SelectionActionButton(
+                    label = "导出",
+                    icon = Icons.Rounded.SaveAlt,
+                    onClick = onExport,
+                    enabled = selectedCount > 0,
+                    emphasized = true,
+                    modifier = Modifier.weight(1f)
                 )
-            }
-            TextButton(onClick = onDetail, enabled = singleSelected) {
-                Text("详情", style = AppTypography.LabelMedium)
-            }
-            TextButton(onClick = onRename, enabled = singleSelected) {
-                Text("重命名", style = AppTypography.LabelMedium)
-            }
-            TextButton(onClick = onDelete) {
-                Text(
-                    "删除",
-                    style = AppTypography.LabelMedium,
-                    color = MaterialTheme.colorScheme.error
+                SelectionActionButton(
+                    label = "详情",
+                    icon = Icons.Rounded.Info,
+                    onClick = onDetail,
+                    enabled = singleSelected,
+                    modifier = Modifier.weight(1f)
                 )
-            }
-            IconButton(onClick = onExit) {
-                Icon(
-                    Icons.Rounded.Close,
-                    contentDescription = "退出多选",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
+                SelectionActionButton(
+                    label = "重命名",
+                    icon = Icons.Rounded.Edit,
+                    onClick = onRename,
+                    enabled = singleSelected,
+                    modifier = Modifier.weight(1f)
+                )
+                SelectionActionButton(
+                    label = "删除",
+                    icon = Icons.Rounded.DeleteOutline,
+                    onClick = onDelete,
+                    destructive = true,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SelectionActionButton(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    emphasized: Boolean = false,
+    destructive: Boolean = false
+) {
+    val colors = when {
+        emphasized -> ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary
+        )
+        destructive -> ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f),
+            contentColor = MaterialTheme.colorScheme.onErrorContainer
+        )
+        else -> ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f),
+            contentColor = MaterialTheme.colorScheme.onSurface
+        )
+    }
+    FilledTonalButton(
+        onClick = onClick,
+        modifier = modifier.height(38.dp),
+        enabled = enabled,
+        shape = RoundedCornerShape(10.dp),
+        colors = colors,
+        contentPadding = PaddingValues(horizontal = 2.dp)
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            modifier = Modifier.size(15.dp)
+        )
+        Spacer(Modifier.width(3.dp))
+        Text(
+            label,
+            style = AppTypography.LabelMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -1377,6 +1502,7 @@ internal fun AssetDetailSheet(
     sizeText: String,
     onOpen: () -> Unit,
     onRename: () -> Unit,
+    onExport: () -> Unit,
     onDelete: () -> Unit
 ) {
     Column(
@@ -1419,6 +1545,12 @@ internal fun AssetDetailSheet(
         asset.sourceNote?.let { DetailRow("备注", it) }
 
         Spacer(Modifier.height(AppSpacing.Lg))
+        Text(
+            "导出为 ZIP 资源包：保留可被外部软件加载的标准模型文件与完整引用，并附格式清单。",
+            style = AppTypography.CaptionSmall,
+            color = secondaryTextColor(),
+            modifier = Modifier.padding(bottom = AppSpacing.Md)
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.Md)) {
             BlyyButton(
                 text = "打开",
@@ -1426,6 +1558,16 @@ internal fun AssetDetailSheet(
                 icon = Icons.Rounded.ViewInAr,
                 modifier = Modifier.weight(1f)
             )
+            BlyyButton(
+                text = "导出资源包",
+                onClick = onExport,
+                variant = BlyyButtonVariant.Secondary,
+                icon = Icons.Rounded.SaveAlt,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(Modifier.height(AppSpacing.Sm))
+        Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.Md)) {
             BlyyButton(
                 text = "重命名",
                 onClick = onRename,

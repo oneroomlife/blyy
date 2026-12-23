@@ -20,6 +20,10 @@ import com.azurlane.blyy.util.Live2dNameResolver
 import com.azurlane.blyy.util.Live2dSkinNameRegistry
 import com.azurlane.blyy.util.Live2dWebViewClient
 import com.azurlane.blyy.util.SkinVoiceIndex
+import com.azurlane.blyy.util.gameimport.GameAssetExporter
+import com.azurlane.blyy.util.gameimport.GameAssetExportTarget
+import com.azurlane.blyy.util.gameimport.GameAssetInfo
+import com.azurlane.blyy.util.gameimport.GameAssetKind
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -42,6 +46,7 @@ import javax.inject.Inject
 class Live2dViewerViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val library: Live2dLibrary,
+    private val exporter: GameAssetExporter,
     private val nameResolver: Live2dNameResolver,
     private val skinNameRegistry: Live2dSkinNameRegistry,
     private val getVoicesUseCase: GetVoicesUseCase,
@@ -89,7 +94,11 @@ class Live2dViewerViewModel @Inject constructor(
         /** 陀螺仪注视/视差开关（持久化，默认开启；无传感器设备渲染端自动静默） */
         val gyroEnabled: Boolean = true,
         /** 陀螺仪灵敏度百分比（40..220，持久化） */
-        val gyroGainPercent: Int = 100
+        val gyroGainPercent: Int = 100,
+        /** 正在把当前模型打成标准 Cubism ZIP 资源包 */
+        val exporting: Boolean = false,
+        /** 一次性导出结果提示，由界面 Toast 后消费 */
+        val exportToast: String? = null
     )
 
     /** 语音台词气泡：随互动语音同步显示，超时/点按/关闭后消失 */
@@ -219,6 +228,55 @@ class Live2dViewerViewModel @Inject constructor(
                 } ?: s
             }
         }
+    }
+
+    /**
+     * 导出当前 Live2D 模型为可独立加载的标准 Cubism 资源包。
+     *
+     * 与游戏资源页共用 [GameAssetExporter]：导出前校验 model3.json 的全部引用，
+     * 保留 moc3/贴图/物理/动作原始字节并剔除应用内部侧车，写 ZIP 到 Downloads/BLYY/GameExport/。
+     */
+    fun exportCurrentPackage() {
+        if (_state.value.exporting) return
+        val info = _state.value.info ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(exporting = true) }
+            try {
+                val asset = GameAssetInfo(
+                    kind = GameAssetKind.LIVE2D,
+                    id = info.id,
+                    dir = info.dir,
+                    sizeBytes = info.sizeBytes,
+                    fileCount = info.fileCount,
+                    previewFile = info.thumbFile
+                )
+                val result = exporter.exportPackages(
+                    listOf(GameAssetExportTarget(asset, _displayName.value))
+                )
+                _state.update {
+                    it.copy(
+                        exporting = false,
+                        exportToast = "已导出到 Downloads/${result.relativePath}/${result.archiveName}"
+                    )
+                }
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                _state.update { it.copy(exporting = false) }
+                throw c
+            } catch (t: Throwable) {
+                val reason = t.message?.takeIf { it.isNotBlank() } ?: "未知错误"
+                _state.update {
+                    it.copy(
+                        exporting = false,
+                        exportToast = if (reason.startsWith("无法导出")) reason else "导出失败：$reason"
+                    )
+                }
+            }
+        }
+    }
+
+    /** 界面已展示完导出提示 */
+    fun consumeExportToast() {
+        _state.update { it.copy(exportToast = null) }
     }
 
     /** 构建 WebView 拦截器（assets 运行时 + 本地模型文件的虚拟域映射） */

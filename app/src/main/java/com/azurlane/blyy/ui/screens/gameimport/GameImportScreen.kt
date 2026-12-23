@@ -269,10 +269,23 @@ fun GameImportScreen(
                         renameTarget = asset
                         renameText = asset.id
                     },
+                    onExport = { assets ->
+                        viewModel.onIntent(
+                            GameImportIntent.ExportAssets(assets.map { it.kind to it.id })
+                        )
+                    },
                     onGoBundles = { viewModel.onIntent(GameImportIntent.SelectTab(GameImportTab.BUNDLES)) }
                 )
             }
         }
+    }
+
+    // ---- 导出进度（模态；完成/失败/取消后由 exportProgress=null 自动收起） ----
+    state.exportProgress?.let { progress ->
+        GameExportProgressDialog(
+            progress = progress,
+            onCancel = { viewModel.onIntent(GameImportIntent.CancelExport) }
+        )
     }
 
     // ---- 资源详情 ----
@@ -292,6 +305,10 @@ fun GameImportScreen(
                     renameTarget = asset
                     renameText = asset.id
                     detailAsset = null
+                },
+                onExport = {
+                    detailAsset = null
+                    viewModel.onIntent(GameImportIntent.ExportAssets(listOf(asset.kind to asset.id)))
                 },
                 onDelete = {
                     deleteTarget = asset

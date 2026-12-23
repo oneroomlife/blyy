@@ -7,6 +7,8 @@ import com.azurlane.blyy.data.local.PlayerSettingsDataStore
 import com.azurlane.blyy.util.Live2dNameResolver
 import com.azurlane.blyy.util.Live2dSkinNameRegistry
 import com.azurlane.blyy.util.gameimport.DeviceCapabilityNotice
+import com.azurlane.blyy.util.gameimport.GameAssetExporter
+import com.azurlane.blyy.util.gameimport.GameAssetExportTarget
 import com.azurlane.blyy.util.gameimport.GameAssetInfo
 import com.azurlane.blyy.util.gameimport.GameAssetKind
 import com.azurlane.blyy.util.gameimport.GameAssetLibrary
@@ -94,6 +96,17 @@ sealed interface GameImportIntent {
     data class RenameAsset(val kind: GameAssetKind, val id: String, val newName: String) : GameImportIntent
 
     /**
+     * 把选中的已导入资源打成可独立加载的 ZIP 资源包。
+     *
+     * [keys] 为 (类型, 资源 id) 列表；同 id 跨类型不会冲突。导出采用先校验后写包，
+     * 任一资源不完整会整体失败并指出原因，不会生成坏包。
+     */
+    data class ExportAssets(val keys: List<Pair<GameAssetKind, String>>) : GameImportIntent
+
+    /** 取消正在进行的资源包导出（删除未完成文件） */
+    data object CancelExport : GameImportIntent
+
+    /**
      * 关闭批量/操作结果横幅。
      *
      * 不再顺带清 [State.error]：错误横幅与操作结果横幅是两条独立消息，关一条不该把
@@ -134,6 +147,7 @@ sealed interface GameImportIntent {
 class GameImportViewModel @Inject constructor(
     private val scanner: GameBundleScanner,
     private val library: GameAssetLibrary,
+    private val exporter: GameAssetExporter,
     private val index: GameImportIndex,
     private val nameResolver: Live2dNameResolver,
     private val skinNameRegistry: Live2dSkinNameRegistry,
@@ -145,6 +159,12 @@ class GameImportViewModel @Inject constructor(
         val fileName: String,
         val index: Int,
         val total: Int,
+        val fraction: Float,
+        val message: String
+    )
+
+    /** 解包导出进度：真实打包字节比例 + 当前阶段文案。 */
+    data class ExportProgress(
         val fraction: Float,
         val message: String
     )
@@ -199,6 +219,8 @@ class GameImportViewModel @Inject constructor(
         val sortRevision: Int = 0,
         val roots: Map<GameAssetKind, String> = emptyMap(),
         val progress: ImportProgress? = null,
+        /** 正在打包导出的进度；null = 没有导出任务（全屏进度弹层据此显隐） */
+        val exportProgress: ExportProgress? = null,
         /** 批量导入结果文案 */
         val batchMessage: String? = null,
         /**
@@ -325,6 +347,7 @@ class GameImportViewModel @Inject constructor(
 
     private var importJob: Job? = null
     private var cancelRequested = false
+    private var exportJob: Job? = null
 
     /** 皮肤名预热任务（合并并发触发用） */
     private var skinNameWarmupJob: Job? = null
@@ -444,6 +467,8 @@ class GameImportViewModel @Inject constructor(
             is GameImportIntent.DeleteAsset -> deleteAsset(intent.kind, intent.id)
             is GameImportIntent.DeleteAssets -> deleteAssets(intent.keys)
             is GameImportIntent.RenameAsset -> renameAsset(intent.kind, intent.id, intent.newName)
+            is GameImportIntent.ExportAssets -> exportAssets(intent.keys)
+            GameImportIntent.CancelExport -> cancelExport()
             GameImportIntent.ConsumeMessage -> _state.update {
                 it.copy(batchMessage = null, batchAction = null)
             }
@@ -471,6 +496,106 @@ class GameImportViewModel @Inject constructor(
                 messageSeq = it.messageSeq + 1
             )
         }
+    }
+
+    /**
+     * 导出选中的已导入资源为 ZIP 资源包。
+     *
+     * 资源快照直接取当前界面已加载的 `assets`（不重新扫描几千个目录），导出期间弹层阻止
+     * 删除/重命名；真正的完整性校验和打包在 IO 线程完成。协程取消时导出器会清理半成品。
+     */
+    private fun exportAssets(keys: List<Pair<GameAssetKind, String>>) {
+        if (keys.isEmpty()) return
+        if (exportJob?.isActive == true) return
+        if (_state.value.progress != null) {
+            _state.update {
+                it.copy(error = "正在导入资源，请等待导入完成后再导出")
+            }
+            return
+        }
+        val requested = keys.distinct()
+        val byKey = _state.value.assets.values.flatten().associateBy { it.kind to it.id }
+        val missing = requested.filterNot { it in byKey }
+        if (missing.isNotEmpty()) {
+            val first = missing.first()
+            _state.update {
+                it.copy(error = "所选资源已不存在：${displayNameFor(first.first, first.second)}，请刷新资源库后重试")
+            }
+            return
+        }
+        val targets = requested.map { key ->
+            val asset = byKey.getValue(key)
+            GameAssetExportTarget(asset, displayNameFor(asset))
+        }
+        exportJob = viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    exportProgress = ExportProgress(0f, "正在检查资源完整性…"),
+                    error = null,
+                    batchMessage = null,
+                    batchAction = null
+                )
+            }
+            try {
+                val result = exporter.exportPackages(
+                    targets = targets,
+                    onProgress = { fraction, message ->
+                        _state.update { current ->
+                            current.copy(
+                                exportProgress = ExportProgress(
+                                    fraction = fraction.coerceIn(0f, 1f),
+                                    message = message
+                                )
+                            )
+                        }
+                    }
+                )
+                _state.update { current ->
+                    current.copy(
+                        exportProgress = null,
+                        batchMessage = buildExportMessage(result),
+                        batchAction = null,
+                        messageSeq = current.messageSeq + 1
+                    )
+                }
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                _state.update { current ->
+                    current.copy(
+                        exportProgress = null,
+                        batchMessage = "已取消导出",
+                        batchAction = null,
+                        messageSeq = current.messageSeq + 1
+                    )
+                }
+                throw c
+            } catch (t: Throwable) {
+                val reason = t.message?.takeIf { it.isNotBlank() } ?: "未知错误"
+                _state.update { current ->
+                    current.copy(
+                        exportProgress = null,
+                        error = if (reason.startsWith("无法导出") || reason.startsWith("没有选择")) {
+                            reason
+                        } else {
+                            "导出失败：$reason"
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun cancelExport() {
+        exportJob?.cancel()
+    }
+
+    private fun buildExportMessage(result: GameAssetExporter.PackageExportResult): String = buildString {
+        append("已导出 ${result.selectedCount} 个资源")
+        if (result.packageCount != result.selectedCount) {
+            append("（${result.packageCount} 个资源包）")
+        }
+        append(" · ${result.fileCount} 个文件 · ")
+        append(formatSize(result.archiveBytes))
+        append("\n保存位置：Downloads/${result.relativePath}/${result.archiveName}")
     }
 
     /** 显示名：拼音 id → 中文舰名 + 换装/变体说明（与查看器共用同一套解析） */

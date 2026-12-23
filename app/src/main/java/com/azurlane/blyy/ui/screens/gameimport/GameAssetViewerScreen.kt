@@ -158,10 +158,14 @@ fun GameAssetViewerScreen(onBack: () -> Unit) {
             subtitle = asset?.let { subtitleOf(it) } ?: state.error,
             onBackClick = requestExit,
             actions = {
-                // 图片型资源（静态立绘 / 过场图）：导出到 Downloads/BLYY
-                if (asset?.isImage == true) {
+                // 图片型：保存原图 PNG；Spine：导出完整模型 ZIP 资源包。
+                // 两种路径都落 Downloads/BLYY/，具体格式由资源类型决定。
+                if (asset != null) {
+                    val quickImage = asset.isImage
                     IconButton(
-                        onClick = { viewModel.export(asset) },
+                        onClick = {
+                            if (quickImage) viewModel.export(asset) else viewModel.exportPackage(asset)
+                        },
                         enabled = !state.exporting
                     ) {
                         if (state.exporting) {
@@ -173,7 +177,11 @@ fun GameAssetViewerScreen(onBack: () -> Unit) {
                         } else {
                             Icon(
                                 Icons.Rounded.SaveAlt,
-                                contentDescription = "导出到相册下载目录",
+                                contentDescription = if (quickImage) {
+                                    "保存原图到下载目录"
+                                } else {
+                                    "导出完整资源包（ZIP）"
+                                },
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(21.dp)
                             )

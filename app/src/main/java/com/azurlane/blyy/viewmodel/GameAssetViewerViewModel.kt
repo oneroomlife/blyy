@@ -7,6 +7,7 @@ import com.azurlane.blyy.util.Live2dNameResolver
 import com.azurlane.blyy.util.Live2dSkinNameRegistry
 import com.azurlane.blyy.util.MediaDownloader
 import com.azurlane.blyy.util.gameimport.GameAssetExporter
+import com.azurlane.blyy.util.gameimport.GameAssetExportTarget
 import com.azurlane.blyy.util.gameimport.GameAssetInfo
 import com.azurlane.blyy.util.gameimport.GameAssetKind
 import com.azurlane.blyy.util.gameimport.GameAssetLibrary
@@ -127,6 +128,41 @@ class GameAssetViewerViewModel @Inject constructor(
                 is MediaDownloader.Result.Failure -> "导出失败：${result.message}"
             }
             _state.update { it.copy(exporting = false, toast = message) }
+        }
+    }
+
+    /**
+     * 将当前 Spine 资源（SD 小人 / 动态皮肤）打成完整 ZIP 资源包。
+     *
+     * 动态皮肤的 B/M/T 伴随目录由打包器按资源分组自动带齐；这里不传 `layerDirs`，
+     * 因为打包器会直接按库内目录重新校验整组，避免将界面临时状态作为导出依据。
+     */
+    fun exportPackage(asset: GameAssetInfo) {
+        if (_state.value.exporting) return
+        viewModelScope.launch {
+            _state.update { it.copy(exporting = true) }
+            try {
+                val result = exporter.exportPackages(
+                    listOf(GameAssetExportTarget(asset, displayName(asset)))
+                )
+                _state.update {
+                    it.copy(
+                        exporting = false,
+                        toast = "已导出到 Downloads/${result.relativePath}/${result.archiveName}"
+                    )
+                }
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                _state.update { it.copy(exporting = false) }
+                throw c
+            } catch (t: Throwable) {
+                val reason = t.message?.takeIf { it.isNotBlank() } ?: "未知错误"
+                _state.update {
+                    it.copy(
+                        exporting = false,
+                        toast = if (reason.startsWith("无法导出")) reason else "导出失败：$reason"
+                    )
+                }
+            }
         }
     }
 

@@ -13,6 +13,7 @@ import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -55,6 +56,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Mood
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Tune
@@ -248,6 +250,7 @@ fun Live2dViewerScreen(
     val viewModel: Live2dViewerViewModel = hiltViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val displayName by viewModel.displayName.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val isDark = LocalIsDark.current
     val haptic = rememberBlyyHaptics()
     // 渲染桥状态
@@ -357,6 +360,14 @@ fun Live2dViewerScreen(
     // 库层错误（模型不存在等）同步进错误态
     LaunchedEffect(state.error) {
         if (state.error != null) phase = ViewerPhase.ERROR
+    }
+
+    // 导出结果 Toast：成功给出 ZIP 路径，失败直接显示缺少的文件/原因
+    LaunchedEffect(state.exportToast) {
+        state.exportToast?.let { message ->
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            viewModel.consumeExportToast()
+        }
     }
 
     // 控制条 5 秒无操作自动收起为迷你浮标，保持观看沉浸性；controlsTick 变化即重置计时
@@ -547,6 +558,30 @@ fun Live2dViewerScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+            }
+            if (state.info != null) {
+                IconButton(
+                    onClick = {
+                        haptic(BlyyHaptic.Tick)
+                        viewModel.exportCurrentPackage()
+                    },
+                    enabled = !state.exporting
+                ) {
+                    if (state.exporting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = if (isDark) Color.White.copy(alpha = 0.9f) else AppColors.Live2DViewer.IconTintLight
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.SaveAlt,
+                            contentDescription = "导出完整 Live2D 资源包（ZIP）",
+                            tint = if (isDark) Color.White.copy(alpha = 0.9f) else AppColors.Live2DViewer.IconTintLight,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1373,4 +1408,3 @@ private fun CompanionHud(
         }
     }
 }
-

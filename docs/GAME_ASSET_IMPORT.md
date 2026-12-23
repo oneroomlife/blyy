@@ -206,7 +206,7 @@ libgdx 1.13 的 `TextureAtlas` 只认 `true/false`（`Boolean.parseBoolean("270"
 - 选图：同名多尺寸时**取面积最大的那份**（旧策略取「第一个匹配」，会随机拿到 1024 预览图）；
 - 产物：`painting.png` + `painting.json`（`mode=raw`），查看器与立绘共用同一套 UI。
 
-### 5.5.2 导出
+### 5.5.2 图片快捷导出
 
 查看器顶栏的下载按钮把当前图片写到用户可见目录（与语音/相册的下载共用 `Downloads/BLYY/`）：
 
@@ -219,6 +219,52 @@ Downloads/BLYY/LoadingBg/<显示名>_<资源id>.png    过场图
   显示名方便人找，id 保证不同皮肤不重名；
 - 非法字符（`/ \ : * ? " < > |`）替换成 `_`，超长截断到 80 字符；
 - API 29+ 走 MediaStore（免存储权限），同名由系统追加 ` (1)`。
+
+### 5.5.2.1 解包导出：完整资源包 ZIP（`GameAssetPackager` + `GameAssetExporter.exportPackages`）
+
+旧导出只覆盖了「单张 PNG」，Spine / Live2D 没有导出路径，静态图也无法连同多选一起导出。
+现在把已导入资源按外部软件可加载的标准结构打成 ZIP，统一保存到
+`Downloads/BLYY/GameExport/<名称>.zip`：
+
+| 资源 | ZIP 内结构 | 加载入口 |
+|------|------------|----------|
+| Live2D | `Live2D/<id>/<id>.model3.json`、`model.moc3`、`textures/`、`physics3.json`、`motions/` 等全部文件 | 同名 `model3.json`（Cubism 3/4） |
+| SD 小人 | `SD/<id>/<name>.skel` + `<name>.atlas` + 图集声明的全部页 PNG | 主 `.skel` + `.atlas` |
+| 动态皮肤 | `DynamicSkin/<分组>/<id>/…`；单层直接平铺在 `DynamicSkin/<id>/` | `manifest.json` 的 `layers`（B → M → T） |
+| 静态立绘 / 过场图 | `Painting/<id>/<id>.png`、`LoadingBg/<id>/<id>.png`（贴图字节原样写入） | 完整 PNG |
+
+关键约束：
+
+1. **先校验、后写包**：写 ZIP 前检查所有被选资源；任何一个缺文件都整体失败并说明
+   「哪个资源缺哪一项」，不向下载目录留下半成品包。
+   - Live2D：`model3.json` 的 `Moc / Textures / Physics / Pose / UserData / DisplayInfo /
+     Motions[].File / Motions[].Sound / Expressions[].File` 必须存在且不能越出资源目录；
+     `Moc` 文件头必须为 `MOC3`。
+   - Spine：每个 `.skel` 必须可识别为二进制 Spine 头、能定位到 `.atlas`，图集声明的每一页
+     PNG 必须存在；JSON 冒充 `.skel` 或损坏头直接拦截。
+   - 图片：校验 PNG IEND / JPEG EOI / WebP RIFF 完整性，截断文件拒绝导出。
+2. **动态皮肤整组带齐**：复用 `SpineSkinGrouping.companionDirs` 的 B/M/T 分组规则。只选了
+   `zhibojiant` 也会把同组的 `zhibojianb` 等目录一起导出；同时选中 B/M/T 只生成一个包，
+   `manifest.json` 记录完整的 `layers` 顺序与各自入口，避免「导出的只有一半人物」。
+3. **不改原始字节**：`.skel/.atlas/.moc3/PNG/motion3.json` 均按文件原样写入 ZIP，不重新编码、
+   不改 UV / 骨骼版本 / 贴图页引用。文件夹名只用安全字符，大小写不敏感去重，避免在 Windows
+   解压时互相覆盖。
+4. **剔除应用内部侧车**：`_blyy_source.json`、`spine.json` 与隐藏缓存不进包；资源元信息改由
+   包根 `manifest.json`（schema 1，记录类型、格式、入口、分层、逐文件路径与大小）和
+   `README.txt`（外部软件加载步骤）描述，外部工具可忽略它们。
+5. **流式写 ZIP**：`GameAssetPackager.writeZip` 用 64KB 缓冲逐文件写入并检查协程取消，
+   `GameAssetExporter` 在 API 29+ 直接写入 MediaStore `IS_PENDING` 条目（不经内存缓冲、
+   失败或取消时删除未发布项），旧系统写 `.part` 后原子改名。
+
+界面入口：
+
+- 「已导入」分区容量概览右侧新增 **多选**；多选工具条改为两行布局，主按钮 **导出** 将全部
+  已选资源打成一个 ZIP（上方显示数量/总体积），批量删除/重命名/详情保持原语义；
+- 资源详情面板新增 **导出资源包**；
+- Spine 查看器顶栏新增保存按钮：导出自包含 ZIP；图片查看器仍保留一键保存 PNG；
+- Live2D 查看器顶栏新增保存按钮：导出标准 Cubism ZIP；
+- 导出期间显示模态进度层（真实压缩字节比例、当前资源、取消按钮），完成后横幅给出文件数、
+  ZIP 体积与保存路径。
 
 ### 5.5.3 设备能力：ASTC 6x6 与 CPU 软件解码兜底
 
