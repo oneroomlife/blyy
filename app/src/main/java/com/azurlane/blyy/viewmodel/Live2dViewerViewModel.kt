@@ -75,6 +75,8 @@ class Live2dViewerViewModel @Inject constructor(
         val voiceEnabled: Boolean = true,
         /** 语音台词气泡开关（持久化，独立于语音开关） */
         val bubbleEnabled: Boolean = true,
+        /** 模型互动点提示开关（持久化；开启时显示可点按的光点并直接触发对应触摸动作） */
+        val hitHintsEnabled: Boolean = true,
         /** 语音台词加载中（与模型加载 loading 分离，避免互相阻塞） */
         val voiceLoading: Boolean = false,
         /** 语音台词是否已加载完成 */
@@ -136,6 +138,11 @@ class Live2dViewerViewModel @Inject constructor(
             settingsDataStore.live2dBubbleEnabled.collect { enabled ->
                 _state.update { it.copy(bubbleEnabled = enabled) }
                 if (!enabled) dismissVoiceBubble()
+            }
+        }
+        viewModelScope.launch {
+            settingsDataStore.live2dHitHintsEnabled.collect { enabled ->
+                _state.update { it.copy(hitHintsEnabled = enabled) }
             }
         }
         // 陪伴模式三选项（持久化）：进页即恢复上次配置，开关本身是运行时态
@@ -298,6 +305,13 @@ class Live2dViewerViewModel @Inject constructor(
     fun setBubbleEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsDataStore.setLive2dBubbleEnabled(enabled)
+        }
+    }
+
+    /** 切换互动点提示开关（持久化；渲染端同步隐藏/显示提示点） */
+    fun setHitHintsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsDataStore.setLive2dHitHintsEnabled(enabled)
         }
     }
 

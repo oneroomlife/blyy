@@ -22,14 +22,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Size
+import java.io.File
 
 private const val MinZoom = 0.5f
 private const val MaxZoom = 5f
@@ -47,7 +50,13 @@ fun ZoomableImage(
     error: Painter? = null,
     placeholder: Painter? = null,
     requestSize: Size? = null,
-    cacheKey: String? = null
+    cacheKey: String? = null,
+    /**
+     * 低清占位图：原图加载期间先显示已缓存的列表缩略图/小幅解码，
+     * 原图成功后自动移除，避免查看器出现空白等待。
+     */
+    previewModel: Any? = null,
+    previewCacheKey: String? = null
 ) {
     // 解码尺寸策略：
     // - 默认 null —— 交给 Coil 按视图尺寸降采样，列表/缩略图最省内存；
@@ -66,11 +75,34 @@ fun ZoomableImage(
             if (requestSize != null) builder.size(requestSize)
             if (cacheKey != null) {
                 builder.memoryCacheKey(cacheKey)
-                builder.diskCacheKey(cacheKey)
+                // 本地 File 由磁盘直接解码，额外写图片磁盘缓存只会复制原图；
+                // 网络/Content 模型仍保留磁盘缓存，保持既有行为。
+                if (model is File) {
+                    builder.diskCachePolicy(CachePolicy.DISABLED)
+                } else {
+                    builder.diskCacheKey(cacheKey)
+                }
             }
+            if (requestSize == Size.ORIGINAL) builder.allowRgb565(false)
+            if (previewModel != null) builder.crossfade(false)
             builder.build()
         }
     }
+    val previewRequest = remember(previewModel, previewCacheKey) {
+        previewModel?.let { data ->
+            ImageRequest.Builder(context)
+                .data(data)
+                .size(Size(512, 512))
+                .allowRgb565(false)
+                .apply {
+                    if (previewCacheKey != null) memoryCacheKey(previewCacheKey)
+                }
+                .diskCachePolicy(CachePolicy.DISABLED)
+                .crossfade(false)
+                .build()
+        }
+    }
+    var fullReady by remember(request) { mutableStateOf(false) }
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
@@ -221,6 +253,17 @@ fun ZoomableImage(
                 },
             contentAlignment = Alignment.Center
         ) {
+            if (previewRequest != null && !fullReady) {
+                AsyncImage(
+                    model = previewRequest,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onSizeChanged { imageSize = it },
+                    contentScale = contentScale,
+                    filterQuality = FilterQuality.Low
+                )
+            }
             AsyncImage(
                 model = request,
                 contentDescription = contentDescription,
@@ -229,7 +272,13 @@ fun ZoomableImage(
                     .onSizeChanged { imageSize = it },
                 contentScale = contentScale,
                 error = error,
-                placeholder = placeholder
+                placeholder = placeholder,
+                onSuccess = {
+                    if (!fullReady) fullReady = true
+                },
+                onError = {
+                    if (!fullReady) fullReady = true
+                }
             )
         }
     }

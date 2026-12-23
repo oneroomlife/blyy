@@ -12,6 +12,7 @@ import com.azurlane.blyy.util.gameimport.GameAssetInfo
 import com.azurlane.blyy.util.gameimport.GameAssetKind
 import com.azurlane.blyy.util.gameimport.GameAssetLibrary
 import com.azurlane.blyy.util.gameimport.GameAssetNaming
+import com.azurlane.blyy.util.gameimport.GameAssetViewerHandoff
 import com.azurlane.blyy.util.gameimport.SpineSkinGrouping
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,19 +70,49 @@ class GameAssetViewerViewModel @Inject constructor(
         val skeleton: String? get() = asset?.primarySkeleton
     }
 
-    private val _state = MutableStateFlow(State(kind = kind))
+    /**
+     * 列表点击时留下的交接快照：有它即可同步进入渲染态，不必先等一次磁盘扫描。
+     * 快照超过新鲜窗口 / 直接路由进入时仍走原来的 library.find 校准路径。
+     */
+    private val handoff = GameAssetViewerHandoff.get(kind, assetId)
+
+    private val _state = MutableStateFlow(
+        State(
+            kind = kind,
+            loading = handoff == null,
+            asset = handoff?.asset,
+            layerDirs = handoff?.layerDirs.orEmpty()
+        )
+    )
     val state: StateFlow<State> = _state.asStateFlow()
 
     init {
         viewModelScope.launch {
-            val asset = runCatching { library.find(kind, assetId) }.getOrNull()
-            val layerDirs = if (asset != null && kind == GameAssetKind.DYNAMIC_SKIN) {
+            val initial = handoff
+            val fresh = initial != null && GameAssetViewerHandoff.isFresh(initial)
+            // 刚点击的资源直接复用列表里刚读出的快照（零 IO）：
+            // 省掉重复的目录统计 / 侧车解析，导航转场第一帧就能画出标题、背景与预览。
+            val asset = if (fresh) {
+                initial!!.asset
+            } else {
                 withContext(Dispatchers.IO) {
+                    runCatching { library.find(kind, assetId) }.getOrNull()
+                }
+            }
+            val cachedLayers = initial?.layerDirs?.takeIf { fresh }
+            val layerDirs = if (asset != null && kind == GameAssetKind.DYNAMIC_SKIN) {
+                cachedLayers ?: withContext(Dispatchers.IO) {
                     runCatching { SpineSkinGrouping.companionDirs(asset.dir, asset.id) }
                         .getOrDefault(listOf(asset.dir))
                 }
             } else {
                 emptyList()
+            }
+            if (asset != null) {
+                GameAssetViewerHandoff.putResolved(
+                    asset = asset,
+                    layerDirs = layerDirs.takeIf { kind == GameAssetKind.DYNAMIC_SKIN }
+                )
             }
             _state.update {
                 it.copy(
@@ -92,7 +123,9 @@ class GameAssetViewerViewModel @Inject constructor(
                 )
             }
             // 真实换装名：先按舰名请求，就绪后经注册表钩子自动升级显示名
-            nameResolver.baseShipName(assetId)?.let(skinNameRegistry::request)
+            if (asset != null) {
+                nameResolver.baseShipName(assetId)?.let(skinNameRegistry::request)
+            }
         }
         viewModelScope.launch {
             skinNameRegistry.skinSequences.collect { sequences ->

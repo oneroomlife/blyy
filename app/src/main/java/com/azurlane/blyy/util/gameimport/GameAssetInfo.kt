@@ -52,6 +52,17 @@ data class GameAssetInfo(
     val paintingWarning: String? = null,
     /** 卡片预览图（立绘本身 / Live2D 截图） */
     val previewFile: File? = null,
+    /**
+     * 高斯模糊背景的采样图（实际参与模糊的资源像素）。
+     *
+     * - 图片型资源：与 [previewFile] 相同的成品图；
+     * - Spine / 动态皮肤：目录中最大的图集页（重模糊后只保留资源本身的色彩氛围）；
+     * - Live2D：查看器回传的缩略图；
+     * - null：由头像资产兜底，仍无则退回主题渐变。
+     *
+     * 与 [previewFile] 分开记录，避免「卡片封面 / 导出按钮」误把图集页当成品。
+     */
+    val backdropFile: File? = null,
     /** 内置舰娘头像兜底资产名 */
     val avatarAsset: String? = null,
     /** 变体说明（换装特效 / 改造 / 重绘 …） */
@@ -79,6 +90,16 @@ data class GameAssetInfo(
      */
     val previewCacheKey: String?
         get() = previewFile?.let { "${it.absolutePath}#$modifiedAt#$sizeBytes" }
+
+    /**
+     * 查看器原图的内存缓存键（与列表缩略图分开）。
+     *
+     * 列表卡片按小尺寸解码并写入 [previewCacheKey]；若查看器沿用同一个内存键，
+     * 放大查看可能直接拿到缩略位图。查看器改用独立键后可由点击时预取的高清原图
+     * 直接命中，同时缩略图仍作为低清占位图使用，两份缓存互不覆盖。
+     */
+    val viewerPreviewCacheKey: String?
+        get() = previewCacheKey?.let { "$it#viewer-full" }
 }
 
 /** 资源包内容探测结论 */

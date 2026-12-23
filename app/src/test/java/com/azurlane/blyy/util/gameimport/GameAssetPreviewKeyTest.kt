@@ -1,6 +1,7 @@
 package com.azurlane.blyy.util.gameimport
 
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -57,5 +58,18 @@ class GameAssetPreviewKeyTest {
         val first = asset(file, 1_700_000_000_000L, 782_513L).previewCacheKey
         val second = asset(File(file.path), 1_700_000_000_000L, 782_513L).previewCacheKey
         assertTrue(first == second)
+    }
+
+    @Test
+    fun `查看器原图键与列表缩略图键互不复用`() {
+        val file = File("/tmp/game_assets/painting/22/painting.png")
+        val a = asset(file, 1_700_000_000_000L, 782_513L)
+        assertTrue(a.previewCacheKey != a.viewerPreviewCacheKey)
+        assertTrue(a.viewerPreviewCacheKey!!.startsWith(a.previewCacheKey!!))
+        assertNull(asset(null, 1_700_000_000_000L, 782_513L).viewerPreviewCacheKey)
+        assertEquals(
+            a.viewerPreviewCacheKey,
+            asset(File(file.path), 1_700_000_000_000L, 782_513L).viewerPreviewCacheKey
+        )
     }
 }

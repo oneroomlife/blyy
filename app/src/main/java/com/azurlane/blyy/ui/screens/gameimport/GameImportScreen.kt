@@ -64,9 +64,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,7 +76,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
 import com.azurlane.blyy.ui.components.BlyyAnimatedEmptyState
 import com.azurlane.blyy.ui.components.BlyyButton
 import com.azurlane.blyy.ui.components.BlyyButtonVariant
@@ -85,12 +86,17 @@ import com.azurlane.blyy.ui.components.BlyyFormDialog
 import com.azurlane.blyy.ui.components.BlyySearchBar
 import com.azurlane.blyy.ui.components.BlyyTabRow
 import com.azurlane.blyy.ui.components.BlyyTopBar
+import com.azurlane.blyy.ui.components.GaussianBlurBackdrop
+import com.azurlane.blyy.ui.components.GameAssetPrefetcher
 import com.azurlane.blyy.ui.theme.AppColors
 import com.azurlane.blyy.ui.theme.AppElevation
 import com.azurlane.blyy.ui.theme.AppSpacing
 import com.azurlane.blyy.ui.theme.AppTypography
 import com.azurlane.blyy.ui.theme.LocalIsDark
 import com.azurlane.blyy.ui.theme.LocalSemanticColors
+import com.azurlane.blyy.ui.theme.LocalUiStyle
+import com.azurlane.blyy.ui.theme.isCommandCenter
+import com.azurlane.blyy.util.GameBackdropResolver
 import com.azurlane.blyy.util.gameimport.GameAssetInfo
 import com.azurlane.blyy.util.gameimport.GameAssetKind
 import com.azurlane.blyy.util.gameimport.GameBundleEntry
@@ -125,6 +131,14 @@ fun GameImportScreen(
 ) {
     val viewModel: GameImportViewModel = hiltViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    // 列表点击 → 视图渲染的交接：把已读好的资源快照同步交给查看器，
+    // 并并行预热原图、虚化背景与动态皮肤图层目录（不阻塞导航）。
+    fun openImportedAsset(asset: GameAssetInfo, name: String) {
+        GameAssetPrefetcher.prepare(context, asset)
+        onOpenAsset(asset.kind, asset.id, name)
+    }
 
     // 搜索词必须 rememberSaveable：点「查看」进查看器再返回时，NavHost 会重建本页，
     // `remember` 的状态随组合销毁 —— 用户回到列表发现搜索栏空了、列表回到全量，
@@ -189,7 +203,57 @@ fun GameImportScreen(
         }
     }
 
-    AdaptiveScreenBackground {
+    // 背景取当前排在最前的已导入资源（随类型 / 排序变化）：导入页与资源库
+    // 即使在「资源包」分区也能看到一份来自游戏资源内容的虚化氛围，空库时自然退回主题底。
+    // 用 libraryRevision / sortRevision 这两个 Int 当 key，不比较几千条 GameAssetInfo。
+    val backdropSource = remember(
+        state.libraryRevision,
+        state.sortRevision,
+        state.kindFilter
+    ) {
+        // 只认后台算好的最终顺序：缓存预填 / 扫描途中 sortedAssets 尚空时先保持主题底，
+        // 避免先按旧顺序模糊一张、排序完成又换另一张，白做一次解码。
+        val ordered = state.sortedAssets
+        val scoped = state.kindFilter?.let { kind -> ordered.filter { it.kind == kind } } ?: ordered
+        scoped.firstNotNullOfOrNull(GameBackdropResolver::forAsset)
+    }
+    val isDark = LocalIsDark.current
+    val commandCenter = LocalUiStyle.current.isCommandCenter()
+    val surfaceContainer = MaterialTheme.colorScheme.surfaceContainer
+    val backdropFallback = remember(isDark, commandCenter, surfaceContainer) {
+        when {
+            !commandCenter -> SolidColor(surfaceContainer)
+            isDark -> AppColors.Gradient.BackgroundDark()
+            else -> AppColors.Gradient.BackgroundLight()
+        }
+    }
+    // 背景始终是装饰层：用主题容器色的渐变遮罩压住高亮像素，保证 Tab、排序提示、
+    // 容量统计等直接铺在背景上的文字仍有足够对比度（暗色压暗、亮色提亮）。
+    val backdropScrim = remember(isDark, surfaceContainer) {
+        Brush.verticalGradient(
+            if (isDark) {
+                listOf(
+                    surfaceContainer.copy(alpha = 0.36f),
+                    surfaceContainer.copy(alpha = 0.48f),
+                    surfaceContainer.copy(alpha = 0.62f)
+                )
+            } else {
+                listOf(
+                    Color.White.copy(alpha = 0.58f),
+                    surfaceContainer.copy(alpha = 0.68f),
+                    surfaceContainer.copy(alpha = 0.80f)
+                )
+            }
+        )
+    }
+
+    GaussianBlurBackdrop(
+        source = backdropSource,
+        fallbackBrush = backdropFallback,
+        scrimBrush = backdropScrim,
+        imageAlpha = 0.97f,
+        modifier = Modifier.fillMaxSize()
+    ) {
         Column(Modifier.fillMaxSize()) {
             BlyyTopBar(
                 title = "游戏资源导入",
@@ -247,7 +311,12 @@ fun GameImportScreen(
                     onOpen = { entry ->
                         val name = viewModel.displayNameOfEntry(entry)
                         if (entry.kind == GameAssetKind.LIVE2D) onOpenLive2d(entry.assetId, name)
-                        else onOpenAsset(entry.kind, entry.assetId, name)
+                        else {
+                            val cached = state.assets[entry.kind]
+                                ?.firstOrNull { it.id == entry.assetId }
+                            if (cached != null) openImportedAsset(cached, name)
+                            else onOpenAsset(entry.kind, entry.assetId, name)
+                        }
                     },
                     onSetSecretary = { entry ->
                         viewModel.onIntent(
@@ -262,7 +331,7 @@ fun GameImportScreen(
                     onOpen = { asset ->
                         val name = viewModel.displayNameFor(asset)
                         if (asset.kind == GameAssetKind.LIVE2D) onOpenLive2d(asset.id, name)
-                        else onOpenAsset(asset.kind, asset.id, name)
+                        else openImportedAsset(asset, name)
                     },
                     onDetail = { detailAsset = it },
                     onRequestRename = { asset ->
@@ -299,7 +368,7 @@ fun GameImportScreen(
                     detailAsset = null
                     val name = viewModel.displayNameFor(asset)
                     if (asset.kind == GameAssetKind.LIVE2D) onOpenLive2d(asset.id, name)
-                    else onOpenAsset(asset.kind, asset.id, name)
+                    else openImportedAsset(asset, name)
                 },
                 onRename = {
                     renameTarget = asset

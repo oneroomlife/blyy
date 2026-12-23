@@ -128,6 +128,9 @@ class PlayerSettingsDataStore @Inject constructor(
         // Live2D 查看器语音台词气泡开关
         private val LIVE2D_BUBBLE_ENABLED_KEY = booleanPreferencesKey("live2d_bubble_enabled")
 
+        // Live2D 查看器互动点提示开关（默认开启）
+        private val LIVE2D_HIT_HINTS_ENABLED_KEY = booleanPreferencesKey("live2d_hit_hints_enabled")
+
         // Live2D 查看器陪伴模式：随机动作触发间隔（秒）/ 显示时钟日期 / 显示电量
         private val LIVE2D_COMPANION_INTERVAL_SEC_KEY = intPreferencesKey("live2d_companion_interval_sec")
         private val LIVE2D_COMPANION_SHOW_CLOCK_KEY = booleanPreferencesKey("live2d_companion_show_clock")
@@ -454,6 +457,10 @@ class PlayerSettingsDataStore @Inject constructor(
     /** Live2D 查看器：语音播放时同步显示台词气泡，默认开启 */
     val live2dBubbleEnabled: Flow<Boolean> = safeData.map { it[LIVE2D_BUBBLE_ENABLED_KEY] ?: true }
 
+    /** Live2D 查看器：显示互动点提示（可点按并播放对应触摸动作），默认开启 */
+    val live2dHitHintsEnabled: Flow<Boolean> =
+        safeData.map { it[LIVE2D_HIT_HINTS_ENABLED_KEY] ?: true }
+
     /** Live2D 查看器陪伴模式：随机动作触发间隔（秒），默认 3 分钟 */
     val live2dCompanionIntervalSec: Flow<Int> =
         safeData.map { it[LIVE2D_COMPANION_INTERVAL_SEC_KEY] ?: 180 }
@@ -693,6 +700,12 @@ class PlayerSettingsDataStore @Inject constructor(
     suspend fun setLive2dBubbleEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[LIVE2D_BUBBLE_ENABLED_KEY] = enabled
+        }
+    }
+
+    suspend fun setLive2dHitHintsEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[LIVE2D_HIT_HINTS_ENABLED_KEY] = enabled
         }
     }
 

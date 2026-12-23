@@ -37,6 +37,9 @@ class GameAssetLibrary @Inject constructor(
 
         /** [measureCache] 容量上限：覆盖常见库规模（几千个资源目录） */
         private const val MeasureCacheCapacity = 8192
+
+        /** Spine / 动态皮肤可选作背景采样的图集页后缀 */
+        private val IMAGE_EXTENSIONS = setOf("png", "jpg", "jpeg", "webp")
     }
 
     private fun baseDir(): File = context.getExternalFilesDir(null) ?: context.filesDir
@@ -227,6 +230,7 @@ class GameAssetLibrary @Inject constructor(
                 modifiedAt = model.dir.lastModified(),
                 pageCount = model.textures.size,
                 previewFile = model.thumbFile,
+                backdropFile = model.thumbFile,
                 avatarAsset = model.avatarAsset,
                 variantLabel = GameAssetNaming.variantOf(model.id)?.second,
                 sourceNote = model.motionGroups.size.takeIf { it > 0 }?.let { "$it 组动作" }
@@ -293,6 +297,7 @@ class GameAssetLibrary @Inject constructor(
             primarySkeleton = primary,
             spineVersion = version,
             pageCount = pages.size,
+            backdropFile = pickBackdropPage(dir, pages),
             avatarAsset = avatarAssets.resolve(dir.name),
             variantLabel = GameAssetNaming.variantOf(dir.name)?.second,
             versionLabel = version?.let { "Spine $it" }
@@ -320,11 +325,32 @@ class GameAssetLibrary @Inject constructor(
             paintingAtlas = meta?.atlas,
             paintingWarning = meta?.warning,
             previewFile = image,
+            backdropFile = image,
             avatarAsset = avatarAssets.resolve(dir.name),
             variantLabel = GameAssetNaming.variantOf(dir.name)?.second,
             // 分辨率由 imageWidth/imageHeight 展示，这里不再重复写 versionLabel
             versionLabel = null
         )
+    }
+
+    /**
+     * 选一张图集页作为模糊背景采样源。
+     *
+     * 不读取像素、不做完整解码：只 stat 目录里已有的页文件，按体积取最大的一页
+     * （通常也是内容最多的一页）。这里读到的仍是真实资源像素，经过 64px 高斯
+     * 模糊后图集碎片已被完全抹平，只留下该资源的主色与明暗氛围。
+     */
+    private fun pickBackdropPage(dir: File, pages: List<String>): File? {
+        // 正常路径：pages 已经来自侧车或本次 scan 的目录列举，不再重复 listFiles。
+        val fromPages = pages.asSequence()
+            .map { File(dir, it) }
+            .filter { it.isFile }
+            .maxByOrNull { it.length() }
+        if (fromPages != null) return fromPages
+        // 侧车陈旧 / 仅记录了被移除的页：极少数情况下再扫一次目录兜底。
+        return dir.listFiles { f ->
+            f.isFile && f.extension.lowercase() in IMAGE_EXTENSIONS
+        }?.maxByOrNull { it.length() }
     }
 
     /** 目录体积/文件数缓存条目：目录 mtime + 派生结果 */

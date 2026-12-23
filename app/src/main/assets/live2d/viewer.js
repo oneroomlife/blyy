@@ -16,9 +16,10 @@
  *  - JS → Kotlin：window.AndroidBridge.postMessage(JSON)
  *    {t:'ready'} {t:'loaded'} {t:'error',message} {t:'motionStart',group}
  *    {t:'motionFinish'} {t:'thumb',data} {t:'log',message}
- *    {t:'tap',group}（点击模型） {t:'companion',group}（陪伴模式定时触发）
+ *    {t:'tap',group}（点击模型或命中互动点） {t:'companion',group}（陪伴模式定时触发）
  *  - Kotlin → JS：window.__viewer.playMotion / playExpression / resetView / setPaused /
- *    setCompanion / setGyro（陀螺仪开关与灵敏度） / setGyroTilt（倾斜信号流）
+ *    setCompanion / setGyro（陀螺仪开关与灵敏度） / setGyroTilt（倾斜信号流） /
+ *    setHitHints（互动点提示开关）
  *
  * 陀螺仪注视/视差：宿主监听旋转矢量传感器，把"屏幕系重力倾斜"归一化信号
  * （sx, sy ∈ [-1,1]，右倾/后仰为正）经 setGyroTilt 持续下发；渲染端指数平滑后
@@ -664,6 +665,159 @@
         playMotion(g, 0);
     }
 
+    // ---------- 部位互动点提示 ----------
+    // 只使用皮肤 model3.json 自带的 HitAreas（Cubism 的 getHitAreaDefs）。
+    // 皮肤没有定义 HitAreas（或对应 drawable 不存在）时不生成任何提示点；
+    // 不按动作组名、模型包围盒或固定比例伪造互动点。
+    // 提示层是 pointer-events:none 的 DOM 浮层；点按判定仍由 canvas 处理，命中标记后
+    // 播放该部位映射到的触摸动作组，点击模型其他区域保持原来的随机互动。
+    var hitHints = { enabled: true, points: [], radius: 28 };
+    var HIT_LABELS = { touch_head: '摸头', touch_body: '身体', touch_special: '特殊' };
+
+    function hitAreaGroup(def, avail) {
+        var key = String((def && (def.name || def.id)) || '').toLowerCase();
+        if (/head|face|头/.test(key) && avail.indexOf('touch_head') >= 0) return 'touch_head';
+        if (/special|特殊/.test(key) && avail.indexOf('touch_special') >= 0) return 'touch_special';
+        if (/body|chest|bust|身体/.test(key) && avail.indexOf('touch_body') >= 0) return 'touch_body';
+        return null;
+    }
+
+    /** 标签优先用皮肤 HitArea 自带名称；纯默认名（HitArea/HitArea2）显示通用“互动” */
+    function hitAreaLabel(def, group) {
+        if (HIT_LABELS[group]) return HIT_LABELS[group];
+        var raw = String((def && (def.name || def.id)) || '').trim();
+        if (!raw || /^hit[_-]?area\d*$/i.test(raw) || /^hit[_-]?\d+$/i.test(raw)) return '互动';
+        return raw.length > 10 ? raw.slice(0, 10) : raw;
+    }
+
+    function modelPointToGlobal(mx, my) {
+        var local = model.internalModel.localTransform.apply({ x: mx, y: my }, { x: 0, y: 0 });
+        return model.transform.worldTransform.apply(local, { x: 0, y: 0 });
+    }
+
+    function buildHitPoints() {
+        var layer = document.getElementById('hitLayer');
+        hitHints.points = [];
+        if (!layer || !model) return;
+        layer.innerHTML = '';
+
+        var avail = availableGroups();
+        var points = [];
+        var defs = [];
+        try {
+            var internal = model.internalModel;
+            if (internal && typeof internal.getHitAreaDefs === 'function') {
+                defs = internal.getHitAreaDefs() || [];
+            }
+        } catch (e) { defs = []; }
+        defs = defs.filter(function (d) { return d && d.index >= 0; });
+
+        // 只认皮肤自带的 HitAreas：名称/Id 来自 model3.json，位置取真实部位 drawable
+        // 的包围盒中心（再经 localTransform/worldTransform 投到屏幕）。
+        for (var i = 0; i < defs.length; i++) {
+            var idx = defs[i].index;
+            var rect = null;
+            try { rect = model.internalModel.getDrawableBounds(idx); } catch (e) { rect = null; }
+            if (!rect || !(rect.width > 0) || !(rect.height > 0)) continue;
+            var areaGroup = hitAreaGroup(defs[i], avail);
+            points.push({
+                group: areaGroup,
+                label: hitAreaLabel(defs[i], areaGroup),
+                mx: rect.x + rect.width / 2,
+                my: rect.y + rect.height / 2,
+                hasModelCenter: true
+            });
+        }
+
+        points.forEach(function (point) {
+            var el = document.createElement('div');
+            el.className = 'hit-point';
+            var core = document.createElement('span');
+            core.className = 'hit-core';
+            var label = document.createElement('span');
+            label.className = 'hit-label';
+            label.textContent = point.label;
+            el.appendChild(core);
+            el.appendChild(label);
+            layer.appendChild(el);
+            point.node = el;
+            point.x = -999;
+            point.y = -999;
+        });
+        hitHints.points = points;
+        layer.style.display = (hitHints.enabled && points.length > 0) ? '' : 'none';
+        // 告知宿主：只有当前皮肤真的带 HitAreas 时才显示「互动点」开关
+        post({ t: 'hitHints', available: points.length > 0 });
+        updateHitHints(true);
+    }
+
+    function updateHitHints(force) {
+        if (!model || !hitHints.enabled || !hitHints.points.length) return;
+        for (var i = 0; i < hitHints.points.length; i++) {
+            var point = hitHints.points[i];
+            if (!point.hasModelCenter) continue;
+            var g = null;
+            try {
+                g = modelPointToGlobal(point.mx, point.my);
+            } catch (e) {
+                g = null;
+            }
+            if (!g) {
+                if (point.node) point.node.style.opacity = '0';
+                continue;
+            }
+            var x = g.x;
+            var y = g.y;
+            if (!force && point.node && Math.abs(point.x - x) < 0.4 && Math.abs(point.y - y) < 0.4) {
+                continue;
+            }
+            point.x = x;
+            point.y = y;
+            if (point.node) {
+                point.node.style.transform =
+                    'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0)';
+                var inView = x > -36 && x < window.innerWidth + 36 &&
+                    y > -36 && y < window.innerHeight + 36;
+                point.node.style.opacity = inView ? '0.95' : '0';
+            }
+        }
+    }
+
+    function hitAt(clientX, clientY) {
+        if (!hitHints.enabled) return null;
+        var best = null;
+        var bestDist = hitHints.radius * hitHints.radius;
+        for (var i = 0; i < hitHints.points.length; i++) {
+            var point = hitHints.points[i];
+            var dx = point.x - clientX;
+            var dy = point.y - clientY;
+            var dist = dx * dx + dy * dy;
+            if (dist <= bestDist) {
+                bestDist = dist;
+                best = point;
+            }
+        }
+        return best;
+    }
+
+    function triggerHitPoint(point) {
+        if (!point) return;
+        var group = point.group;
+        if (!group || groupMotionCount(group) <= 0) {
+            fireTapInteraction();
+            return;
+        }
+        post({ t: 'tap', group: group });
+        playMotion(group, 0);
+    }
+
+    function setHitHints(enabled) {
+        hitHints.enabled = !!enabled;
+        var layer = document.getElementById('hitLayer');
+        if (layer) layer.style.display = hitHints.enabled ? '' : 'none';
+        if (hitHints.enabled) updateHitHints(true);
+    }
+
     function bindGestures(canvas) {
         var pinchDist = 0;
         var drag = null;        // {x, y, moved, time}
@@ -723,6 +877,7 @@
 
         function onUp(e) {
             if (!pointers.has(e.pointerId)) return;
+            var upX = e.clientX, upY = e.clientY;
             pointers.delete(e.pointerId);
             if (pointers.size < 2) pinchDist = 0;
             if (drag && pointers.size === 0) {
@@ -734,13 +889,21 @@
                         cancelPendingTap();
                         animateReset();
                     } else {
-                        lastTapAt = now;
-                        // 单击：延迟触发随机触摸动作，等待双击窗口关闭
-                        cancelPendingTap();
-                        singleTapTimer = setTimeout(function () {
-                            singleTapTimer = 0;
-                            fireTapInteraction();
-                        }, TAP_SINGLE_DELAY);
+                        var marker = hitAt(upX, upY);
+                        if (marker) {
+                            // 命中提示点：立即播放对应动作组，无需等待单击/双击消歧延迟
+                            lastTapAt = now;
+                            cancelPendingTap();
+                            triggerHitPoint(marker);
+                        } else {
+                            lastTapAt = now;
+                            // 单击：延迟触发随机触摸动作，等待双击窗口关闭
+                            cancelPendingTap();
+                            singleTapTimer = setTimeout(function () {
+                                singleTapTimer = 0;
+                                fireTapInteraction();
+                            }, TAP_SINGLE_DELAY);
+                        }
                     }
                 }
                 drag = null;
@@ -815,6 +978,7 @@
             function () {
                 if (!renderEvery2Frames || (frameParity ^= 1) === 0) {
                     app.render();
+                    updateHitHints(false);
                 }
             },
             undefined,
@@ -942,6 +1106,9 @@
                         + ' screen=' + window.innerWidth + 'x' + window.innerHeight
                         + ' textures=' + ((im0.textures && im0.textures.length) || 0)
                         + ' scale=' + m.scale.x + ' pos=' + m.x + ',' + m.y);
+                    var dbgIds = typeof im0.getDrawableIDs === 'function' ? im0.getDrawableIDs() : [];
+                    dbg('hitAreas=' + JSON.stringify((im0.settings && im0.settings.hitAreas) || [])
+                        + ' drawables=' + dbgIds.slice(0, 8).join(','));
                 } catch (e) { dbg('probe failed: ' + e); }
                 // 锚点居中：position 直接表示模型中心的屏幕位置
                 m.anchor.set(0.5, 0.5);
@@ -954,6 +1121,7 @@
 
                 // 黑屏自愈：跳过会把整帧乘成黑色的正片叠底覆盖层（wuqi_3 等）
                 applyBlackGuard(m);
+                buildHitPoints();
 
                 // ---------- 待机循环接线（关键） ----------
                 // 运行时（pixi-live2d-display 0.4.0）把待机组名**硬编码**为 `{idle:'Idle'}`：
@@ -1070,7 +1238,7 @@
                 setTimeout(function () {
                     var hint = document.getElementById('hint');
                     if (hint) hint.classList.add('hide');
-                }, 8000);
+                }, 5000);
             })
             .catch(function (e) {
                 dbg('load failed: ' + ((e && (e.stack || e.message)) || e));
@@ -1102,7 +1270,9 @@
         /** 陀螺仪注视/视差：开关 + 灵敏度（百分比 40..220，缺省 100） */
         setGyro: setGyro,
         /** 陀螺仪倾斜信号流（-1..1，右倾/后仰为正；宿主 ~16Hz 持续下发） */
-        setGyroTilt: setGyroTilt
+        setGyroTilt: setGyroTilt,
+        /** 互动点提示开关（关闭后隐藏标记、点击恢复随机互动） */
+        setHitHints: setHitHints
     };
 
     post({ t: 'ready' });

@@ -1162,3 +1162,116 @@ alpha（0.38）才会先乘进颜色。本工程对直通图集调用 `setPremul
 - `Spine4BlendModeProbe` 在 `xinaoerliang_3.skel` 上判定 `true`；`beijing_05` 槽的
   `texPage=1`、UV 与图集 `bounds` 对应，排除了跨页/错页绑定。
 - 全量单测与 debug APK 构建通过；模拟器真机画面由用户手动复测。
+
+## 20. 资源内容高斯模糊背景（2026-12-23）
+
+### 20.1 背景来源
+
+| 场景 | 采样图 | 兜底 |
+|---|---|---|
+| 图片型资源（立绘 / 过场图） | 成品 `painting.png` | 舰娘头像 → 主题渐变 |
+| SD 小人 / 动态皮肤 | 目录内体积最大的图集页（侧车 `pages` 优先，不额外扫盘） | 舰娘头像 → 主题渐变 |
+| Live2D | 查看器回传缩略图（`.thumbs/<id>.jpg`） | 舰娘头像 → 主题渐变 |
+| 游戏资源导入页 | 当前排序 / 类型筛选下最前面的已导入资源 | 主题渐变 |
+
+`GameAssetInfo` 新增 `backdropFile`，与卡片/导出用的 `previewFile` 分开：Spine 的图集页只用于背景
+采样，不会被误当成品立绘。`GameAssetLibrary` 在已有扫描链路里顺手挑页，不读像素、不增加解码。
+
+### 20.2 预模糊管线（全 API 24+）
+
+`ui/components/GaussianBlurBackdrop.kt` + `util/GaussianBlur.kt`：
+
+1. `BitmapFactory.inSampleSize` 只解码一份小位图（短边约 80px，任一边 ≤192px；1920×1080 立绘
+   实际只解约 120×67），居中裁方后缩到 **80×80**；
+2. 在 IO/Default 后台线程做可分离高斯模糊（sigma = radius / 2.5，80px 图 radius=16、sigma=6.4），
+   **先预乘 alpha 再卷积**，避免透明图集边缘发黑；
+3. 背景专用 `blurArgbToOpaqueField` 把模糊 alpha 当权重归一化颜色，透明区域铺满整图平均色，
+   形成不透明的平滑「资源主色场」；全透明坏图返回 `null` 继续用渐变；
+4. 80×80 ARGB_8888 仅 25KB，写入独立 `LruCache`（1MB ≈ 40 张），缓存键带
+   文件路径 + mtime + 长度 + 资源目录版本 + 算法版本；重新导入自动失效；
+5. UI 只用 `FilterQuality.Low` 放大该小纹理并叠一层静态 `Brush` 遮罩，**不使用**
+   `Modifier.blur` / RenderEffect（API 31+）/ RenderScript，也没有每帧动画或 AGSL。
+
+异步加载用 `LaunchedEffect + repeatOnLifecycle(STARTED)`，离开页面即取消等待；同一时刻只允许
+一个预模糊任务（`Semaphore(1)`），避免滚动/切资源时多个大图并发解码抢 CPU。
+淡入用 `graphicsLayer` 内读取的 alpha，只触发绘制阶段更新，不重组列表。
+
+### 20.3 接入点
+
+- `GameImportScreen`：替换 `AdaptiveScreenBackground`，遮罩按明暗主题调对比度；空库 / 未筛选出资源
+  时回到原主题渐变或容器色。
+- `GameAssetViewerScreen`：所有类型替换固定深色渐变；统一深色遮罩，Spine 透明 GL Surface 直接透出。
+- `Live2dViewerScreen`：新增默认 `RESOURCE_BLUR("虚化")` 模式并保留深海/晨曦/夜幕切换；缩略图生成前
+  或资源全透明时回退深海渐变。
+- 缩略图/头像都没命中时仍走原主题底，不阻塞资源打开或导入。
+
+### 20.4 自动化与真机验证
+
+- `GaussianBlurTest`：均匀色、透明像素、冲激对称与能量守恒、预乘防黑边、非正方形、
+  不透明颜色场、全透明输入、与普通模糊一致性；
+- `BlurBackdropSourceTest`：采样优先级、头像/空值兜底、文件指纹与资源版本缓存键、降采样率；
+- 真机（127.0.0.1:16480 / 1280×720）验证 BUNDLES、LIBRARY、类型筛选、动态皮肤查看器与
+  Live2D 查看器均正常打开，背景按资源切换且无崩溃；`:app:assembleDebug` 与全量单测通过。
+
+## 21. 加载空窗消除与 Live2D 互动点提示（2026-12-23 第二批）
+
+### 21.1 空窗来源
+
+真机逐帧录屏定位到打开资源查看器的空窗由三段串联造成：
+
+1. 列表点击后，查看器 ViewModel 在 IO 线程重新 `library.find` 扫目录 / 读侧车；
+2. 图片型资源在 `AsyncImage(Size.ORIGINAL)` 首次解码原图前没有占位内容；
+3. Spine 动态皮肤的透明 GL Surface 在纹理上传、PMA 转换和取景采样完成前只透出主题底。
+
+### 21.2 即时交接 + 并行预热 + 两层占位
+
+- `util/gameimport/GameAssetViewerHandoff.kt`：进程内最近 12 条资源的快照交接台；
+  列表点击时同步登记 `GameAssetInfo`、动态皮肤同伴图层目录与时间戳，查看器 8 秒内
+  直接复用（零 IO），过期 / 直接路由进入仍后台 `library.find` 校准。
+- `ui/components/GameAssetPrefetcher.kt`：点击即并行预热，不阻塞导航：
+  - `GaussianBlurBackdropCache` 预生成 80px 虚化底图，进页首帧直接命中；
+  - 动态皮肤后台解析 `SpineSkinGrouping.companionDirs`；
+  - 图片型按 `viewerPreviewCacheKey`（与卡片缩略图键分开）预取原图到 Coil 内存缓存，
+    本地文件关闭图片磁盘缓存，避免重复写一份原图。
+- `ZoomableImage` 新增 `previewModel / previewCacheKey`：原图加载期间先显示卡片已缓存的
+  512px 级缩略图，`onSuccess` 后移除，不再有解码空白。
+- Spine 加载阶段先显示 220dp 头像海报（无头像则类型图标卡片）和底部「正在加载模型…」
+  玻璃胶囊；`SpineSdView.onContentAspect` 就绪回调后海报 180ms 淡出，再露出 GL 模型。
+  海报在透明 Surface 之下，不会残留叠在模型背后。
+- 真机录屏验证：点击后首个查看器帧即带标题、虚化背景和海报 / 占位图；原先 1.2 秒左右的
+  纯深色转圈空窗已消失；图片测试资源（1280×720）在转场结束时已完整显示，无闪烁。
+
+### 21.3 Live2D 部位互动点提示与开关（仅皮肤自带 HitAreas）
+
+- 设计原则：**提示点和位置完全来自皮肤本身的 `model3.json.HitAreas`**。
+  没有 `HitAreas`、或 `HitAreas` 指向的 drawable 不存在的皮肤，不显示任何提示点；
+  已彻底移除按动作组名 / 模型包围盒比例合成「头 / 身 / 特殊」默认点的旧逻辑。
+- `assets/live2d/viewer.html` 保留 `#hitLayer` 非拦截浮层；`viewer.css` 简化为
+  28px 细描边准星 + 6px 发光核心 + 轻量脉冲环，标签用 10px 半透明胶囊
+  （`pointer-events:none`，CSS 动画走合成线程）。
+- `viewer.js`：
+  - 只遍历 `internalModel.getHitAreaDefs()` 中有效 drawable 的条目；部位位置取真实
+    `getDrawableBounds` 中心，经 `localTransform → worldTransform` 投影到屏幕；
+  - 标签优先使用皮肤原文名称；`head/face/body/chest/special` 等常见名映射到现成中文
+    触摸组名，纯默认 `HitArea` / `HitArea2` 显示“互动”。未匹配到已知触摸组的部位
+    仍显示皮肤自己的提示点，点按执行原有随机触摸互动，不伪造对应关系；
+  - 每帧渲染后仅更新位移（变化 <0.4px 不写 DOM），拖动 / 缩放 / 双击复位 / 陀螺仪视差
+    时提示点跟随模型移动；
+  - 点按命中提示点（半径 28px）若映射到触摸组则直接播放该组动作并复用现有语音气泡；
+    点其他地方保持原有随机互动，单击 / 双击语义不变；
+  - 皮肤构建完提示点后回传 `{t:'hitHints', available}`；宿主仅在 `available=true` 时
+    显示控制条「互动点」开关，不适用的皮肤不占用控制条位置；
+  - `window.__viewer.setHitHints(enabled)` 接收宿主开关，关闭后隐藏浮层且点击回到随机互动。
+- `PlayerSettingsDataStore.live2dHitHintsEnabled` 默认开启并持久化；`Live2dViewerScreen`
+  在阶段变为 READY / WebView 重建后重推开关，避免先于页面就绪丢失。游戏资源直读产物
+  当前未生成 HitAreas（如 `AlLive2dExtractor.buildModel3` 未写该字段），这类模型不显示
+  提示点与开关；手动导入且带 HitAreas 的官方模型可正常使用。
+
+### 21.4 自动化
+
+- `GameAssetViewerHandoffTest`：同步取回、图层目录增量更新并保留、校准回写、新鲜窗口、
+  LRU 容量淘汰；
+- `GameAssetPreviewKeyTest` 新增查看器原图键与缩略图键分离用例；
+- `Live2dHitHintContractTest`：HTML 浮层、CSS 非拦截/准星样式、JS 的 HitAreas 单一路径、
+  禁止合成点、不可用上报、点按触发、开关入口契约；
+- `node --check viewer.js` 语法通过；`assembleDebug` 与全量单测见最终验证。

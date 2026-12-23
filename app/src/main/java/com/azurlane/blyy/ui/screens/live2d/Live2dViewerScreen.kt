@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AssistChip
@@ -103,6 +104,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Shadow
 
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -132,7 +134,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.azurlane.blyy.ui.components.BlyyHaptic
+import com.azurlane.blyy.ui.components.GaussianBlurBackdrop
 import com.azurlane.blyy.ui.components.rememberBlyyHaptics
 import com.azurlane.blyy.ui.theme.AppAnimation
 import com.azurlane.blyy.ui.theme.AppColors
@@ -140,9 +144,11 @@ import com.azurlane.blyy.ui.theme.AppElevation
 import com.azurlane.blyy.ui.theme.AppSpacing
 import com.azurlane.blyy.ui.theme.AppTypography
 import com.azurlane.blyy.ui.theme.LocalIsDark
+import com.azurlane.blyy.util.GameBackdropResolver
 import com.azurlane.blyy.viewmodel.Live2dViewerViewModel
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.text.SimpleDateFormat
@@ -154,6 +160,7 @@ private enum class ViewerPhase { LOADING, READY, ERROR }
 
 /** 查看器背景风格（循环切换） */
 enum class L2dBgMode(val label: String) {
+    RESOURCE_BLUR("虚化"),
     DEEP_SEA("深海"),
     DAWN("晨曦"),
     NIGHT("夜幕");
@@ -193,6 +200,8 @@ private sealed class BridgeMessage {
     data object MotionFinish : BridgeMessage()
     data class Thumb(val data: String) : BridgeMessage()
     data class Log(val message: String) : BridgeMessage()
+    /** 当前皮肤是否自带 HitAreas（没有时控制条不显示「互动点」开关） */
+    data class HitHints(val available: Boolean) : BridgeMessage()
     /** 用户点击模型互动（group = 渲染端随机选中的触摸系动作组） */
     data class Tap(val group: String) : BridgeMessage()
     /** 陪伴模式定时触发（group = 渲染端随机选中的非待机动作组，动作已在渲染端播放） */
@@ -214,6 +223,7 @@ private fun parseBridgeMessage(json: String): BridgeMessage? = runCatching {
         "tap" -> BridgeMessage.Tap(obj["group"]?.jsonPrimitive?.content ?: "")
         "companion" -> BridgeMessage.Companion(obj["group"]?.jsonPrimitive?.content ?: "")
         "touch" -> BridgeMessage.Touch
+        "hitHints" -> BridgeMessage.HitHints(obj["available"]?.jsonPrimitive?.booleanOrNull ?: false)
         "thumb" -> BridgeMessage.Thumb(obj["data"]?.jsonPrimitive?.content ?: "")
         "log" -> BridgeMessage.Log(obj["message"]?.jsonPrimitive?.content ?: "")
         else -> null
@@ -258,12 +268,13 @@ fun Live2dViewerScreen(
     var bridgeError by remember { mutableStateOf<String?>(null) }
     var activeMotion by remember { mutableStateOf<String?>(null) }
     var motionIndexByGroup by remember { mutableStateOf(mapOf<String, Int>()) }
-    var bgMode by rememberSaveable { mutableStateOf(L2dBgMode.DEEP_SEA) }
+    var bgMode by rememberSaveable { mutableStateOf(L2dBgMode.RESOURCE_BLUR) }
     var showMotionSheet by remember { mutableStateOf(false) }
     var showExpressionSheet by remember { mutableStateOf(false) }
     var showCompanionSheet by remember { mutableStateOf(false) }
     var showGyroSheet by remember { mutableStateOf(false) }
     var reloadToken by remember { mutableIntStateOf(0) }
+    var hitAreasAvailable by remember(reloadToken) { mutableStateOf(false) }
 
     // 底部控制条可见性 + 交互计数（任意控件交互重置自动收起计时）
     var controlsVisible by rememberSaveable { mutableStateOf(true) }
@@ -305,6 +316,7 @@ fun Live2dViewerScreen(
                 is BridgeMessage.MotionFinish -> activeMotion = null
                 is BridgeMessage.Tap -> viewModel.playInteractionVoice(msg.group)
                 is BridgeMessage.Companion -> viewModel.playInteractionVoice(msg.group)
+                is BridgeMessage.HitHints -> hitAreasAvailable = msg.available
                 is BridgeMessage.Touch -> if (viewModel.state.value.companionEnabled) {
                     // 陪伴沉浸模式：任意触摸画布 → 恢复界面并重置 10s 收起计时
                     uiRevealed = true
@@ -411,6 +423,11 @@ fun Live2dViewerScreen(
         callViewer("setGyro(${state.gyroEnabled}, ${state.gyroGainPercent})")
     }
 
+    // 互动点提示开关下发渲染端：每次页面重载/重试完成后重推，避免 toggle 先于页面就绪丢失
+    LaunchedEffect(state.hitHintsEnabled, phase, reloadToken) {
+        callViewer("setHitHints(${state.hitHintsEnabled})")
+    }
+
     // 陀螺仪传感器：前台注册、退后台注销（省电）；无传感器设备 start() 静默 no-op
     val gyroContext = LocalContext.current
     val gyroController = remember {
@@ -440,10 +457,28 @@ fun Live2dViewerScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(brushForBg(bgMode))
+    // 默认背景改为当前模型内容图的虚化版：Live2D 渲染端会在就绪后回传 1024px 缩略图，
+    // 这里只把它降采样到 80px 做一次高斯模糊；缩略图尚未生成的首帧仍退回深海渐变。
+    // 保留原有「深海 / 晨曦 / 夜幕」切换，用户随时可以关掉资源虚化背景。
+    val blurredBackdropSource = remember(state.info?.id, state.info?.thumbFile) {
+        state.info?.thumbFile?.takeIf { it.isFile }?.let(GameBackdropResolver::forFile)
+    }
+    val backdropFallback = remember(bgMode) { brushForBg(bgMode) }
+    val resourceBackdropScrim = remember {
+        Brush.verticalGradient(
+            listOf(
+                Color(0x4D081224),
+                Color(0x73081224),
+                Color(0xA6081224)
+            )
+        )
+    }
+    GaussianBlurBackdrop(
+        source = if (bgMode == L2dBgMode.RESOURCE_BLUR) blurredBackdropSource else null,
+        fallbackBrush = backdropFallback,
+        scrimBrush = if (bgMode == L2dBgMode.RESOURCE_BLUR) resourceBackdropScrim else null,
+        imageAlpha = 0.88f,
+        modifier = Modifier.fillMaxSize()
     ) {
         // ── 渲染画布（reloadToken 变化时整体重建以实现重试） ──
         key(reloadToken) {
@@ -538,7 +573,7 @@ fun Live2dViewerScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                state.info?.let { info ->
+            state.info?.let { info ->
                     Text(
                         text = buildString {
                             append("Cubism ")
@@ -669,6 +704,20 @@ fun Live2dViewerScreen(
                             viewModel.setBubbleEnabled(!state.bubbleEnabled)
                         }
                     )
+                    // 部位互动点开关：仅当前皮肤自带 HitAreas 时显示；没有部位数据的皮肤
+                    // 不占用控制条位置，也不会伪造提示点。
+                    if (hitAreasAvailable) {
+                        ViewerControlPill(
+                            icon = Icons.Rounded.TouchApp,
+                            label = "互动点",
+                            active = state.hitHintsEnabled,
+                            onClick = {
+                                haptic(BlyyHaptic.Tick)
+                                controlsTick++
+                                viewModel.setHitHintsEnabled(!state.hitHintsEnabled)
+                            }
+                        )
+                    }
                     ViewerControlPill(
                         icon = Icons.Rounded.Animation,
                         label = "动作",
@@ -865,24 +914,69 @@ fun Live2dViewerScreen(
 
         // ── 加载态 ──
         if (phase == ViewerPhase.LOADING && state.error == null) {
-            Column(
+            val loadingThumb = state.info?.thumbFile?.takeIf { it.isFile }
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    .background(
+                        MaterialTheme.colorScheme.surface.copy(alpha = if (loadingThumb != null) 0.18f else 0.55f)
+                    )
             ) {
-                CircularProgressIndicator(
-                    color = MaterialTheme.colorScheme.tertiary,
-                    strokeWidth = 3.dp,
-                    modifier = Modifier.size(44.dp)
-                )
-                Spacer(Modifier.height(AppSpacing.Md))
-                Text(
-                    "正在加载模型…",
-                    style = AppTypography.BodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (loadingThumb != null) {
+                    // 有上次缓存的 1024px 缩略图：WebView 初始化期间先显示清晰海报，
+                    // 避免只剩背景与转圈；模型 READY 后由同一阶段的整体切换接管。
+                    AsyncImage(
+                        model = loadingThumb,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = 52.dp, bottom = 72.dp)
+                    )
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 34.dp),
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0x99081224),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White.copy(alpha = 0.92f)
+                            )
+                            Text(
+                                "正在加载模型…",
+                                style = AppTypography.LabelSmall,
+                                color = Color.White.copy(alpha = 0.9f)
+                            )
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = MaterialTheme.colorScheme.tertiary,
+                            strokeWidth = 3.dp,
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Spacer(Modifier.height(AppSpacing.Md))
+                        Text(
+                            "正在加载模型…",
+                            style = AppTypography.BodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
 
@@ -1236,8 +1330,9 @@ private class SpeechBubbleShape(
     }
 }
 
-/** 背景渐变（深海/晨曦/夜幕），画布透明以让主题渐变透出 */
+/** 背景方案：资源虚化走高斯背景组件；其余三种走主题渐变。画布透明以让背景透出 */
 private fun brushForBg(mode: L2dBgMode): Brush = when (mode) {
+    L2dBgMode.RESOURCE_BLUR,
     L2dBgMode.DEEP_SEA -> Brush.verticalGradient(AppColors.Live2DViewer.BgGradientDark)
     L2dBgMode.DAWN -> Brush.verticalGradient(AppColors.Live2DViewer.BgGradientLight)
     L2dBgMode.NIGHT -> Brush.verticalGradient(AppColors.Live2DViewer.DeepBgGradient)
