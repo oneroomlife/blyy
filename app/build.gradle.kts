@@ -50,9 +50,13 @@ val appVersionCode = versionCodeOf(appVersionName)
 
 android {
     namespace = "com.azurlane.blyy"
-    // Miuix 0.9.0 AAR 元数据要求 compileSdk >= 37（targetSdk 仍保持 35，
-    // 仅提升编译期 API 表面，不改变运行时行为与旧主题实现）
-    compileSdk = 37
+    // Miuix 0.9.5-rc06 AAR 元数据要求 compileSdk >= 37 且 minorApiLevel >= 2
+    // （targetSdk 仍保持 35，仅提升编译期 API 表面，不改变运行时行为与旧主题实现）
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.azurlane.blyy"
@@ -100,10 +104,13 @@ android {
 
     //noinspection WrongGradleMethod
     kotlin {
-        jvmToolchain(17)
+        // miuix-nav 0.9.5-rc06 以 JVM 21 字节码发布（INLINE_FROM_HIGHER_PLATFORM）
+        jvmToolchain(21)
     }
 
     compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
         // java.time（生日日历/小组件）在 minSdk 24 < API 26 的设备上需要脱糖到字节码
         isCoreLibraryDesugaringEnabled = true
     }
@@ -182,6 +189,16 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// Hilt 2.61 的 dagger-compiler 依赖 kotlin-metadata-jvm 2.3.21（最高读取 Kotlin metadata 2.4.0），
+// 而项目内置 Kotlin 2.5.0 产出的 metadata 为 2.5.0；把读取器对齐到 2.5.0。
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.jetbrains.kotlin" && requested.name == "kotlin-metadata-jvm") {
+            useVersion("2.5.0")
+        }
+    }
+}
+
 dependencies {
     /** ---------------- 基础核心 ---------------- */
     implementation(libs.androidx.core.ktx)
@@ -256,10 +273,12 @@ dependencies {
 
     /** ---------------- UI 扩展 ---------------- */
     implementation(libs.compose.shimmer)
-    // Miuix 第三套主题（固定 0.9.0，仅 MIUIX 分支使用；旧两套主题走既有 Material3）
+    // Miuix 第三套主题（统一固定 0.9.5-rc06，仅 MIUIX 分支使用；旧两套主题走既有 Material3）
     implementation(libs.miuix.ui)
     implementation(libs.miuix.preference)
-    implementation(libs.miuix.icons)
+    implementation(libs.miuix.glass)
+    implementation(libs.miuix.material)
+    implementation(libs.miuix.icons.symbol)
 
     /** ---------------- 桌面小组件（Glance） ----------------
      *  版本已在 libs.versions.toml 声明（glance = "1.1.1"）。

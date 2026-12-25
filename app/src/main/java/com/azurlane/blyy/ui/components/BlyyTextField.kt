@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActionScope
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -26,6 +28,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +38,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -82,21 +87,55 @@ fun BlyyTextField(
 ) {
     if (isMiuixUi()) {
         val c = MiuixTheme.colorScheme
+        // Miuix 0.9.5 起 TextField(value, onValueChange) 已弃用，统一迁移到 TextFieldState。
+        // 对外仍保持 String 受控 API：外部值变化时同步进 state，用户输入经 snapshotFlow 回传。
+        val state = rememberTextFieldState(initialText = value)
+        val currentOnValueChange by rememberUpdatedState(onValueChange)
+        val currentValue by rememberUpdatedState(value)
+        LaunchedEffect(value) {
+            if (state.text.toString() != value) {
+                state.edit { replace(0, length, value) }
+            }
+        }
+        LaunchedEffect(state) {
+            snapshotFlow { state.text.toString() }.collect { text ->
+                if (text != currentValue) currentOnValueChange(text)
+            }
+        }
         Column(modifier = modifier) {
             MiuixTextField(
-                value = value,
-                onValueChange = onValueChange,
+                state = state,
                 modifier = Modifier.fillMaxWidth(),
                 enabled = enabled,
                 label = label ?: placeholder.orEmpty(),
                 useLabelAsPlaceholder = label == null,
-                singleLine = singleLine,
+                colors = top.yukonga.miuix.kmp.basic.TextFieldDefaults.textFieldColors(
+                    backgroundColor = if (enabled) c.secondaryContainer else c.disabledSecondary,
+                    labelColor = if (isError) c.error else c.onSecondaryContainer,
+                    borderColor = if (isError) c.error else c.primary
+                ),
+                lineLimits = if (singleLine) {
+                    androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine
+                } else {
+                    androidx.compose.foundation.text.input.TextFieldLineLimits.Default
+                },
                 textStyle = MiuixTheme.textStyles.body1,
                 keyboardOptions = keyboardOptions,
-                keyboardActions = keyboardActions,
-                visualTransformation = visualTransformation,
-                labelColor = if (isError) c.error else c.onBackgroundVariant,
-                borderColor = if (isError) c.error else c.primary,
+                onKeyboardAction = { performDefault ->
+                    val scope = object : KeyboardActionScope {
+                        override fun defaultKeyboardAction(imeAction: ImeAction) = performDefault()
+                    }
+                    val handler = when (keyboardOptions.imeAction) {
+                        ImeAction.Done -> keyboardActions.onDone
+                        ImeAction.Go -> keyboardActions.onGo
+                        ImeAction.Next -> keyboardActions.onNext
+                        ImeAction.Previous -> keyboardActions.onPrevious
+                        ImeAction.Search -> keyboardActions.onSearch
+                        ImeAction.Send -> keyboardActions.onSend
+                        else -> null
+                    }
+                    if (handler != null) handler.invoke(scope) else performDefault()
+                },
                 leadingIcon = leadingIcon?.let { icon ->
                     { MiuixIcon(icon, null, Modifier.size(20.dp), tint = c.onSurfaceVariantSummary) }
                 },

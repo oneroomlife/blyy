@@ -71,7 +71,8 @@ import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hierarchy
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -99,6 +100,7 @@ fun MiuixTopBar(
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val c = MiuixTheme.colorScheme
+    val backIcon = remember { MiuixIcons.Symbol.Back.toImageVector() }
     SmallTopAppBar(
         title = title,
         subtitle = subtitle.orEmpty(),
@@ -116,7 +118,7 @@ fun MiuixTopBar(
                         minHeight = 48.dp
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.Back,
+                            imageVector = backIcon,
                             contentDescription = "返回",
                             tint = c.onSurface,
                             modifier = Modifier.size(24.dp)
