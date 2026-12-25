@@ -30,15 +30,15 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.Button
+import com.azurlane.blyy.ui.miuix.BlyyButton as Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.azurlane.blyy.ui.miuix.BlyyCircularProgressIndicator as CircularProgressIndicator
+import com.azurlane.blyy.ui.miuix.BlyyIcon as Icon
+import com.azurlane.blyy.ui.miuix.BlyyIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.azurlane.blyy.ui.miuix.BlyyOutlinedButton as OutlinedButton
+import com.azurlane.blyy.ui.miuix.BlyySurface as Surface
+import com.azurlane.blyy.ui.miuix.BlyyText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue

@@ -35,14 +35,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.azurlane.blyy.ui.miuix.BlyyCircularProgressIndicator as CircularProgressIndicator
+import com.azurlane.blyy.ui.miuix.BlyyIcon as Icon
+import com.azurlane.blyy.ui.miuix.BlyyIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
+import com.azurlane.blyy.ui.miuix.BlyySwitch as Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
+import com.azurlane.blyy.ui.miuix.BlyyText as Text
+import com.azurlane.blyy.ui.miuix.blyyRipple as ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -85,7 +85,20 @@ import com.azurlane.blyy.ui.theme.blyyDepthShadow
 import com.azurlane.blyy.ui.theme.withCjkLinePadding
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.material3.Surface
+import com.azurlane.blyy.ui.miuix.BlyySurface as Surface
+import com.azurlane.blyy.ui.miuix.isMiuixUi
+import com.azurlane.blyy.ui.miuix.MiuixChip
+import com.azurlane.blyy.ui.miuix.MiuixEmptyState
+import com.azurlane.blyy.ui.miuix.MiuixErrorState
+import com.azurlane.blyy.ui.miuix.MiuixListItem
+import com.azurlane.blyy.ui.miuix.MiuixLoadingState
+import com.azurlane.blyy.ui.miuix.MiuixPanel
+import com.azurlane.blyy.ui.miuix.MiuixPrimaryButton
+import com.azurlane.blyy.ui.miuix.MiuixScreenBackground
+import com.azurlane.blyy.ui.miuix.MiuixSecondaryButton
+import com.azurlane.blyy.ui.miuix.MiuixSectionPanel
+import com.azurlane.blyy.ui.miuix.MiuixSettingsRow
+import com.azurlane.blyy.ui.miuix.MiuixTopBar
 import androidx.compose.ui.unit.sp
 
 /**
@@ -96,6 +109,10 @@ fun AdaptiveScreenBackground(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    if (isMiuixUi()) {
+        MiuixScreenBackground(modifier = modifier, content = content)
+        return
+    }
     if (LocalUiStyle.current.isCommandCenter()) {
         CommandCenterBackground(modifier = modifier, content = content)
     } else {
@@ -166,6 +183,17 @@ fun BlyyTopBar(
     onBackClick: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
+    if (isMiuixUi()) {
+        MiuixTopBar(
+            title = title,
+            modifier = modifier,
+            subtitle = subtitle,
+            onMenuClick = onMenuClick,
+            onBackClick = onBackClick,
+            actions = actions
+        )
+        return
+    }
     if (!LocalUiStyle.current.isCommandCenter()) {
         ClassicTopBar(
             title = title,
@@ -354,6 +382,10 @@ fun BlyyPanel(
     chamfer: Dp = 12.dp,
     content: @Composable () -> Unit
 ) {
+    if (isMiuixUi()) {
+        MiuixPanel(modifier = modifier, content = content)
+        return
+    }
     if (!LocalUiStyle.current.isCommandCenter()) {
         Box(
             modifier = modifier
@@ -486,6 +518,10 @@ fun BlyyPrimaryButton(
     enabled: Boolean = true,
     icon: ImageVector? = null
 ) {
+    if (isMiuixUi()) {
+        MiuixPrimaryButton(text, onClick, modifier, enabled, icon)
+        return
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -633,6 +669,10 @@ fun BlyySecondaryButton(
     enabled: Boolean = true,
     icon: ImageVector? = null
 ) {
+    if (isMiuixUi()) {
+        MiuixSecondaryButton(text, onClick, modifier, enabled, icon)
+        return
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -702,6 +742,10 @@ fun BlyyChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (isMiuixUi()) {
+        MiuixChip(label = label, selected = selected, onClick = onClick, modifier = modifier)
+        return
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -842,6 +886,10 @@ fun BlyyEmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
+    if (isMiuixUi()) {
+        MiuixEmptyState(icon, title, description, modifier, actionLabel, onAction)
+        return
+    }
     val isCommandCenter = LocalUiStyle.current.isCommandCenter()
     val accentColor = MaterialTheme.colorScheme.primary
 
@@ -928,6 +976,10 @@ fun BlyyErrorState(
     modifier: Modifier = Modifier,
     onRetry: (() -> Unit)? = null
 ) {
+    if (isMiuixUi()) {
+        MiuixErrorState(message = message, modifier = modifier, onRetry = onRetry)
+        return
+    }
     BlyyPanel(
         modifier = modifier.fillMaxWidth(),
         accentColor = MaterialTheme.colorScheme.error
@@ -970,6 +1022,10 @@ fun BlyyLoadingState(
     message: String = "加载中...",
     modifier: Modifier = Modifier
 ) {
+    if (isMiuixUi()) {
+        MiuixLoadingState(message = message, modifier = modifier)
+        return
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -1009,6 +1065,13 @@ fun BlyySettingsRow(
     modifier: Modifier = Modifier,
     asCard: Boolean = true
 ) {
+    if (isMiuixUi()) {
+        MiuixSettingsRow(
+            icon = icon, title = title, description = description, checked = checked,
+            onCheckedChange = onCheckedChange, modifier = modifier, asCard = asCard
+        )
+        return
+    }
     val isCommandCenter = LocalUiStyle.current.isCommandCenter()
     val accentColor = MaterialTheme.colorScheme.primary
     val isWatch = isWatchScreen()
@@ -1117,6 +1180,10 @@ fun BlyySectionPanel(
     separateItems: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    if (isMiuixUi()) {
+        MiuixSectionPanel(title = title, icon = icon, modifier = modifier) { content() }
+        return
+    }
     val isCommandCenter = LocalUiStyle.current.isCommandCenter()
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppSpacing.Sm)) {

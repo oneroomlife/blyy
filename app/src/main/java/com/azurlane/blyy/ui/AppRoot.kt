@@ -24,6 +24,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
@@ -62,6 +64,11 @@ import com.azurlane.blyy.ui.components.ModernNavigationBar
 import com.azurlane.blyy.ui.components.SecretaryChibiOverlay
 import com.azurlane.blyy.ui.components.UpdateAvailableDialog
 import com.azurlane.blyy.ui.components.rememberBlyyHaptics
+import com.azurlane.blyy.ui.miuix.MiuixMenuSheet
+import com.azurlane.blyy.ui.miuix.MiuixRootNavigationBar
+import com.azurlane.blyy.ui.miuix.isMiuixUi
+import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.azurlane.blyy.ui.screens.AboutScreen
 import com.azurlane.blyy.ui.screens.AssistantConfigScreen
 import com.azurlane.blyy.ui.screens.AssistantScreen
@@ -312,30 +319,30 @@ fun AppContent() {
             )
         }
 
-        ModalNavigationDrawer(
-            drawerState = drawerState,
-            // Live2D 查看器内横向拖动用于平移模型：关闭抽屉边缘手势，
-            // 否则从左边缘起手的拖动会被抽屉抢走并弹出菜单栏
-            gesturesEnabled = currentDestination?.route?.startsWith("live2d/view") != true &&
-                currentDestination?.route?.startsWith("gameimport/view") != true,
-            drawerContent = {
-                ModernDrawerSheet(
-                    currentRoute = currentDestination?.route,
-                    onNavigate = { route ->
-                        haptic(BlyyHaptic.Tick)
-                        // 先关闭抽屉，等待关闭动画完成后再导航，避免菜单与页面切换动画冲突
-                        scope.launch {
-                            drawerState.close()
-                            navController.navigate(route) { launchSingleTop = true }
-                        }
-                    },
-                    onClose = {
-                        haptic(BlyyHaptic.Tick)
-                        scope.launch { drawerState.close() }
-                    }
-                )
+        val miuixShell = isMiuixUi()
+        var miuixMenuOpen by remember { mutableStateOf(false) }
+        val openMenu: () -> Unit = {
+            haptic(BlyyHaptic.Tick)
+            if (miuixShell) {
+                miuixMenuOpen = true
+            } else {
+                scope.launch { drawerState.open() }
             }
-        ) {
+        }
+        val navigateFromMenu: (String) -> Unit = { route ->
+            haptic(BlyyHaptic.Tick)
+            if (miuixShell) {
+                miuixMenuOpen = false
+                navController.navigate(route) { launchSingleTop = true }
+            } else {
+                // 先关闭抽屉，等待关闭动画完成后再导航，避免菜单与页面切换动画冲突
+                scope.launch {
+                    drawerState.close()
+                    navController.navigate(route) { launchSingleTop = true }
+                }
+            }
+        }
+        val shellBody: @Composable () -> Unit = shell@{
             val secretaryViewModel: SecretaryShipViewModel = hiltViewModel()
             val secretaryState by secretaryViewModel.state.collectAsStateWithLifecycle()
 
@@ -425,8 +432,7 @@ fun AppContent() {
                             },
                             onShowGallery = { ship -> navController.navigate("gallery/${ship.name}?avatarUrl=${Uri.encode(ship.avatarUrl)}") },
                             onOpenMenu = {
-                                haptic(BlyyHaptic.Tick)
-                                scope.launch { drawerState.open() }
+                                openMenu()
                             },
                             sharedTransitionScope = this@SharedTransitionLayout,
                             animatedContentScope = this
@@ -1200,29 +1206,91 @@ fun AppContent() {
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            translationY = bottomBarOffset
-                            alpha = bottomBarAlpha
-                        }
-                ) {
-                    ModernNavigationBar(
-                        screens = screens,
-                        currentDestination = currentDestination,
-                        galleryLabel = galleryLabel,
-                        onNavigate = { route ->
-                            haptic(BlyyHaptic.Tick)
-                            navController.navigate(route) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
+                if (!miuixShell) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                translationY = bottomBarOffset
+                                alpha = bottomBarAlpha
                             }
+                    ) {
+                        ModernNavigationBar(
+                            screens = screens,
+                            currentDestination = currentDestination,
+                            galleryLabel = galleryLabel,
+                            onNavigate = { route ->
+                                haptic(BlyyHaptic.Tick)
+                                navController.navigate(route) {
+                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (miuixShell) {
+            val miuixColors = MiuixTheme.colorScheme
+            MiuixScaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = miuixColors.surface,
+                // 顶部安全区交给各页 Miuix SmallTopAppBar；root Scaffold 只负责底部 NavigationBar
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                bottomBar = {
+                    if (showBottomBar && isBottomBarVisible) {
+                        MiuixRootNavigationBar(
+                            screens = screens,
+                            currentDestination = currentDestination,
+                            galleryLabel = galleryLabel,
+                            onNavigate = { route ->
+                                haptic(BlyyHaptic.Tick)
+                                navController.navigate(route) {
+                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            onOpenMenu = openMenu
+                        )
+                    }
+                }
+            ) { innerPadding ->
+                Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                    shellBody()
+                }
+                // OverlayBottomSheet / OverlayDialog 依赖 root Scaffold 的覆盖层宿主，
+                // 必须在本 Scaffold 的内容作用域内常驻组合（show 驱动进出场）。
+                MiuixMenuSheet(
+                    show = miuixMenuOpen,
+                    currentRoute = currentDestination?.route,
+                    onNavigate = navigateFromMenu,
+                    onDismissRequest = { miuixMenuOpen = false },
+                    onDismissFinished = { miuixMenuOpen = false }
+                )
+            }
+        } else {
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                // Live2D 查看器内横向拖动用于平移模型：关闭抽屉边缘手势
+                gesturesEnabled = currentDestination?.route?.startsWith("live2d/view") != true &&
+                    currentDestination?.route?.startsWith("gameimport/view") != true,
+                drawerContent = {
+                    ModernDrawerSheet(
+                        currentRoute = currentDestination?.route,
+                        onNavigate = navigateFromMenu,
+                        onClose = {
+                            haptic(BlyyHaptic.Tick)
+                            scope.launch { drawerState.close() }
                         }
                     )
                 }
+            ) {
+                shellBody()
             }
         }
     }

@@ -50,19 +50,19 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.TouchApp
-import androidx.compose.material3.Button
+import com.azurlane.blyy.ui.miuix.BlyyButton as Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import com.azurlane.blyy.ui.miuix.BlyyCircularProgressIndicator as CircularProgressIndicator
+import com.azurlane.blyy.ui.miuix.BlyyIcon as Icon
+import com.azurlane.blyy.ui.miuix.BlyyIconButton as IconButton
+import com.azurlane.blyy.ui.miuix.BlyyLinearProgressIndicator as LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
+import com.azurlane.blyy.ui.miuix.BlyyOutlinedButton as OutlinedButton
+import com.azurlane.blyy.ui.miuix.BlyySlider as Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.azurlane.blyy.ui.miuix.BlyySurface as Surface
+import com.azurlane.blyy.ui.miuix.BlyyText as Text
+import com.azurlane.blyy.ui.miuix.BlyyTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue

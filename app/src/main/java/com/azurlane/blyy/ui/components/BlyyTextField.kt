@@ -17,10 +17,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Error
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.azurlane.blyy.ui.miuix.BlyyIcon as Icon
+import com.azurlane.blyy.ui.miuix.BlyyIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.azurlane.blyy.ui.miuix.BlyyText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +44,12 @@ import com.azurlane.blyy.ui.theme.BlyyShapes
 import com.azurlane.blyy.ui.theme.LocalIsDark
 import com.azurlane.blyy.ui.theme.LocalUiStyle
 import com.azurlane.blyy.ui.theme.isCommandCenter
+import com.azurlane.blyy.ui.miuix.BlyyOutlinedTextField
+import com.azurlane.blyy.ui.miuix.isMiuixUi
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 统一输入框组件 — 支持指挥中心/经典双风格。
@@ -74,6 +80,53 @@ fun BlyyTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None
 ) {
+    if (isMiuixUi()) {
+        val c = MiuixTheme.colorScheme
+        Column(modifier = modifier) {
+            MiuixTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = enabled,
+                label = label ?: placeholder.orEmpty(),
+                useLabelAsPlaceholder = label == null,
+                singleLine = singleLine,
+                textStyle = MiuixTheme.textStyles.body1,
+                keyboardOptions = keyboardOptions,
+                keyboardActions = keyboardActions,
+                visualTransformation = visualTransformation,
+                labelColor = if (isError) c.error else c.onBackgroundVariant,
+                borderColor = if (isError) c.error else c.primary,
+                leadingIcon = leadingIcon?.let { icon ->
+                    { MiuixIcon(icon, null, Modifier.size(20.dp), tint = c.onSurfaceVariantSummary) }
+                },
+                trailingIcon = trailingIcon?.let { icon ->
+                    {
+                        if (onTrailingIconClick != null) {
+                            MiuixIconButton(
+                                onClick = onTrailingIconClick,
+                                minWidth = 48.dp,
+                                minHeight = 48.dp
+                            ) {
+                                MiuixIcon(icon, null, Modifier.size(20.dp), tint = if (isError) c.error else c.onSurfaceVariantSummary)
+                            }
+                        } else {
+                            MiuixIcon(icon, null, Modifier.size(20.dp), tint = if (isError) c.error else c.onSurfaceVariantSummary)
+                        }
+                    }
+                }
+            )
+            errorMessage?.takeIf { isError }?.let {
+                Text(
+                    text = it,
+                    style = AppTypography.BodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 6.dp, start = 12.dp)
+                )
+            }
+        }
+        return
+    }
     val isCommandCenter = LocalUiStyle.current.isCommandCenter()
     val isDark = LocalIsDark.current
     var isFocused by remember { mutableStateOf(false) }
@@ -296,32 +349,60 @@ fun StableOutlinedTextField(
         }
     }
 
-    androidx.compose.material3.OutlinedTextField(
-        value = localValue,
-        onValueChange = { tfv ->
-            localValue = tfv
-            lastExternalValue = tfv.text  // 同步标记，避免 StateFlow 回流时重复同步
-            if (tfv.text != value) {
-                onValueChange(tfv.text)
-            }
-        },
-        modifier = modifier,
-        enabled = enabled,
-        readOnly = readOnly,
-        label = label,
-        placeholder = placeholder,
-        leadingIcon = leadingIcon,
-        trailingIcon = trailingIcon,
-        supportingText = supportingText,
-        isError = isError,
-        visualTransformation = visualTransformation,
-        keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
-        singleLine = singleLine,
-        maxLines = maxLines,
-        minLines = minLines,
-        textStyle = textStyle,
-        colors = colors,
-        shape = shape
-    )
+    if (isMiuixUi()) {
+        BlyyOutlinedTextField(
+            value = localValue.text,
+            onValueChange = { newText ->
+                val tfv = TextFieldValue(newText, androidx.compose.ui.text.TextRange(newText.length))
+                localValue = tfv
+                lastExternalValue = newText
+                if (newText != value) onValueChange(newText)
+            },
+            modifier = modifier,
+            enabled = enabled,
+            readOnly = readOnly,
+            label = label,
+            placeholder = placeholder,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            supportingText = supportingText,
+            isError = isError,
+            visualTransformation = visualTransformation,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            singleLine = singleLine,
+            maxLines = maxLines,
+            minLines = minLines,
+            textStyle = textStyle
+        )
+    } else {
+        androidx.compose.material3.OutlinedTextField(
+            value = localValue,
+            onValueChange = { tfv ->
+                localValue = tfv
+                lastExternalValue = tfv.text  // 同步标记，避免 StateFlow 回流时重复同步
+                if (tfv.text != value) {
+                    onValueChange(tfv.text)
+                }
+            },
+            modifier = modifier,
+            enabled = enabled,
+            readOnly = readOnly,
+            label = label,
+            placeholder = placeholder,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            supportingText = supportingText,
+            isError = isError,
+            visualTransformation = visualTransformation,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            singleLine = singleLine,
+            maxLines = maxLines,
+            minLines = minLines,
+            textStyle = textStyle,
+            colors = colors,
+            shape = shape
+        )
+    }
 }

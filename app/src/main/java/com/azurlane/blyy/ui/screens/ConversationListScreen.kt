@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
@@ -49,12 +50,12 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.azurlane.blyy.ui.miuix.BlyyDropdownMenu as DropdownMenu
+import com.azurlane.blyy.ui.miuix.BlyyDropdownMenuItem as DropdownMenuItem
+import com.azurlane.blyy.ui.miuix.BlyyIcon as Icon
+import com.azurlane.blyy.ui.miuix.BlyyIconButton as IconButton
+import com.azurlane.blyy.ui.miuix.BlyyText as Text
+import com.azurlane.blyy.ui.miuix.BlyyTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +87,10 @@ import com.azurlane.blyy.ui.components.BlyyConfirmDialog
 import com.azurlane.blyy.ui.components.BlyyHaptic
 import com.azurlane.blyy.ui.components.RobustAvatar
 import com.azurlane.blyy.ui.components.rememberBlyyHaptics
+import com.azurlane.blyy.ui.components.BlyyTopBar
+import com.azurlane.blyy.ui.miuix.MiuixEmptyState
+import com.azurlane.blyy.ui.miuix.isMiuixUi
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.azurlane.blyy.ui.theme.AppAnimation
 import com.azurlane.blyy.ui.theme.AppSpacing
 import com.azurlane.blyy.ui.theme.AppTypography
@@ -131,6 +136,8 @@ fun ConversationListScreen(
     val isDark = LocalIsDark.current
     val context = LocalContext.current
     val haptic = rememberBlyyHaptics()
+    val isMiuix = isMiuixUi()
+    val miuixColors = MiuixTheme.colorScheme
 
     var showPlusDropdown by remember { mutableStateOf(false) }
     var showNewChatSheet by remember { mutableStateOf(false) }
@@ -146,12 +153,16 @@ fun ConversationListScreen(
     }
 
     // 背景渐变
-    val bgGradient = Brush.verticalGradient(
-        colors = listOf(
-            if (isDark) JuusPalette.ListPage.Dark.BgGradientStart else JuusPalette.ListPage.BgGradientStart,
-            if (isDark) JuusPalette.ListPage.Dark.BgGradientEnd else JuusPalette.ListPage.BgGradientEnd
+    val bgGradient = if (isMiuix) {
+        Brush.verticalGradient(listOf(miuixColors.background, miuixColors.background))
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                if (isDark) JuusPalette.ListPage.Dark.BgGradientStart else JuusPalette.ListPage.BgGradientStart,
+                if (isDark) JuusPalette.ListPage.Dark.BgGradientEnd else JuusPalette.ListPage.BgGradientEnd
+            )
         )
-    )
+    }
     val primaryColor = if (isDark) JuusPalette.ListPage.Dark.Primary else JuusPalette.ListPage.Primary
 
     Box(modifier = Modifier.fillMaxSize().background(bgGradient)) {
@@ -188,30 +199,40 @@ fun ConversationListScreen(
 
                 // 会话列表
                 if (conversations.isEmpty()) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                    if (isMiuix) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            MiuixEmptyState(
+                                icon = Icons.Rounded.ChatBubbleOutline,
+                                title = "暂无对话",
+                                description = "点击右上角加号新建对话"
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                Icons.Rounded.ChatBubbleOutline,
-                                contentDescription = null,
-                                tint = primaryColor.copy(alpha = 0.4f),
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Text(
-                                text = "暂无对话",
-                                style = AppTypography.TitleMedium,
-                                color = if (isDark) JuusPalette.ListPage.Dark.TextPrimary else JuusPalette.ListPage.TextPrimary
-                            )
-                            Text(
-                                text = "点击右上角加号新建对话",
-                                style = AppTypography.BodyMedium,
-                                color = if (isDark) JuusPalette.ListPage.Dark.TextTertiary else JuusPalette.ListPage.TextTertiary
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.ChatBubbleOutline,
+                                    contentDescription = null,
+                                    tint = primaryColor.copy(alpha = 0.4f),
+                                    modifier = Modifier.size(48.dp)
+                                )
+                                Text(
+                                    text = "暂无对话",
+                                    style = AppTypography.TitleMedium,
+                                    color = if (isDark) JuusPalette.ListPage.Dark.TextPrimary else JuusPalette.ListPage.TextPrimary
+                                )
+                                Text(
+                                    text = "点击右上角加号新建对话",
+                                    style = AppTypography.BodyMedium,
+                                    color = if (isDark) JuusPalette.ListPage.Dark.TextTertiary else JuusPalette.ListPage.TextTertiary
+                                )
+                            }
                         }
                     }
                 } else {
@@ -449,6 +470,39 @@ private fun JuusLeftNavRail(
     onBack: () -> Unit,
     onNavigateToConfig: () -> Unit
 ) {
+    if (isMiuixUi()) {
+        val c = MiuixTheme.colorScheme
+        Column(
+            modifier = Modifier.width(68.dp).fillMaxHeight().background(c.surface),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", modifier = Modifier.size(22.dp))
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(c.secondaryContainer)
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.ChatBubbleOutline,
+                    contentDescription = "返回会话列表",
+                    tint = c.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            IconButton(onClick = onNavigateToConfig) {
+                Icon(Icons.Rounded.Settings, "啾信配置", modifier = Modifier.size(22.dp))
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+        return
+    }
     val gradient = Brush.verticalGradient(
         colors = listOf(JuusPalette.ListPage.NavGradientTop, JuusPalette.ListPage.NavGradientBottom)
     )
@@ -538,6 +592,40 @@ private fun JuusListHeader(
     onDismissDropdown: () -> Unit = {},
     onExitEditMode: () -> Unit = {}
 ) {
+    if (isMiuixUi()) {
+        BlyyTopBar(
+            title = if (isEditMode) "编辑模式" else "啾信",
+            subtitle = if (isEditMode) "拖动排序 · 点击删除" else "JUUSTAGRAM · 消息",
+            actions = {
+                if (isEditMode) {
+                    TextButton(onClick = onExitEditMode) { Text("完成") }
+                } else {
+                    Box {
+                        IconButton(onClick = onPlusClick) {
+                            Icon(Icons.Rounded.Add, "新建会话", modifier = Modifier.size(22.dp))
+                        }
+                        DropdownMenu(
+                            expanded = showPlusDropdown,
+                            onDismissRequest = onDismissDropdown
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("新建聊天", style = AppTypography.BodyMedium) },
+                                onClick = onNewChatClick
+                            )
+                            DropdownMenuItem(
+                                text = { Text("新建群聊", style = AppTypography.BodyMedium) },
+                                onClick = onNewGroupClick
+                            )
+                        }
+                    }
+                    IconButton(onClick = onMenuClick) {
+                        Icon(Icons.Rounded.Menu, "返回", modifier = Modifier.size(22.dp))
+                    }
+                }
+            }
+        )
+        return
+    }
     val titleColor = if (isDark) JuusPalette.ListPage.Dark.TextPrimary else JuusPalette.ListPage.TextPrimary
     val subtitleColor = if (isDark) JuusPalette.ListPage.Dark.TextSecondary else JuusPalette.ListPage.TextSecondary
     val primaryColor = if (isDark) JuusPalette.ListPage.Dark.Primary else JuusPalette.ListPage.Primary
@@ -896,4 +984,3 @@ private fun formatSessionPreview(timestamp: Long): String {
         else -> "更早"
     }
 }
-

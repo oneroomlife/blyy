@@ -13,12 +13,12 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material3.Icon
+import com.azurlane.blyy.ui.miuix.BlyyIcon as Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
+import com.azurlane.blyy.ui.miuix.BlyySwitch as Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.azurlane.blyy.ui.miuix.BlyyText as Text
+import com.azurlane.blyy.ui.miuix.BlyyTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +26,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import com.azurlane.blyy.ui.components.BlyyFormDialog
+import com.azurlane.blyy.ui.miuix.MiuixArchiveSwitcherSheet
+import com.azurlane.blyy.ui.miuix.isMiuixUi
 import com.azurlane.blyy.ui.theme.AppSpacing
 import com.azurlane.blyy.ui.theme.AppTypography
 import com.azurlane.blyy.viewmodel.ArchiveType
@@ -53,6 +55,15 @@ internal fun ArchiveSwitcherSettingsDialog(
     onShowAll: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    if (isMiuixUi()) {
+        MiuixArchiveSwitcherSheet(
+            visibleTabs = visibleTabs,
+            onToggle = onToggle,
+            onShowAll = onShowAll,
+            onDismiss = onDismiss
+        )
+        return
+    }
     val allSelected = ArchiveType.switcherOrder.all { it in visibleTabs }
 
     BlyyFormDialog(

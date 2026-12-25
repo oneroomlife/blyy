@@ -1,0 +1,52 @@
+[
+  {
+    "route": "voice/企业?avatarUrl=",
+    "file": "docs/miuix/baseline/command_dark_voice_avatarUrl.png",
+    "focus": "mCurrentFocus=Window{591010d u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "gallery/企业?avatarUrl=",
+    "file": "docs/miuix/baseline/command_dark_gallery_avatarUrl.png",
+    "focus": "mCurrentFocus=Window{591010d u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "ship_detail/企业?archiveType=DOCK",
+    "file": "docs/miuix/baseline/command_dark_ship_detail_archiveType_DOCK.png",
+    "focus": "mCurrentFocus=Window{591010d u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "avatar_figure/企业",
+    "file": "docs/miuix/baseline/command_dark_avatar_figure.png",
+    "focus": "mCurrentFocus=Window{591010d u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "student_voice/一花?avatarUrl=&studentLink=",
+    "file": "docs/miuix/baseline/command_dark_student_voice_avatarUrl_studentLink.png",
+    "focus": "mCurrentFocus=Window{591010d u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "student_gallery/一花?avatarUrl=&studentLink=",
+    "file": "docs/miuix/baseline/command_dark_student_gallery_avatarUrl_studentLink.png",
+    "focus": "mCurrentFocus=Window{591010d u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "azur_voice/佩佩?avatarUrl=&entryUrl=",
+    "file": "docs/miuix/baseline/command_dark_azur_voice_avatarUrl_entryUrl.png",
+    "focus": "mCurrentFocus=Window{591010d u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "azur_gallery/佩佩?avatarUrl=&entryUrl=",
+    "file": "docs/miuix/baseline/command_dark_azur_gallery_avatarUrl_entryUrl.png",
+    "focus": "mCurrentFocus=Window{591010d u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "jiuxin_ship_config",
+    "file": "docs/miuix/baseline/command_dark_jiuxin_ship_config.png",
+    "focus": "mCurrentFocus=Window{591010d u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "watermark_editor?uri=&wid=",
+    "file": "docs/miuix/baseline/command_dark_watermark_editor_uri_wid.png",
+    "focus": "mCurrentFocus=Window{591010d u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  }
+]

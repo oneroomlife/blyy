@@ -70,19 +70,19 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.azurlane.blyy.ui.miuix.BlyyDropdownMenu as DropdownMenu
+import com.azurlane.blyy.ui.miuix.BlyyDropdownMenuItem as DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.azurlane.blyy.ui.miuix.BlyyIcon as Icon
+import com.azurlane.blyy.ui.miuix.BlyyIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
+import com.azurlane.blyy.ui.miuix.BlyyModalBottomSheet as ModalBottomSheet
+import com.azurlane.blyy.ui.miuix.BlyyOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.azurlane.blyy.ui.miuix.BlyySlider as Slider
+import com.azurlane.blyy.ui.miuix.BlyySwitch as Switch
+import com.azurlane.blyy.ui.miuix.BlyyText as Text
+import com.azurlane.blyy.ui.miuix.BlyyTextButton as TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -137,6 +137,8 @@ import com.azurlane.blyy.data.model.PersonaConfig
 import com.azurlane.blyy.data.model.Ship
 import com.azurlane.blyy.data.model.getGroupPosition
 import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyTopBar
+import com.azurlane.blyy.ui.miuix.isMiuixUi
 import com.azurlane.blyy.ui.components.BlyyBottomSheet
 import com.azurlane.blyy.ui.components.BlyyConfirmDialog
 import com.azurlane.blyy.ui.components.BlyyHaptic
@@ -170,6 +172,25 @@ internal fun JuusChatTopBar(
     onSettingsClick: () -> Unit,
     isDark: Boolean
 ) {
+    if (isMiuixUi()) {
+        BlyyTopBar(
+            title = title,
+            subtitle = subtitle,
+            onBackClick = onBack,
+            actions = {
+                IconButton(onClick = onBackgroundClick) {
+                    Icon(Icons.Rounded.Image, "聊天背景", Modifier.size(22.dp))
+                }
+                IconButton(onClick = onHistoryClick) {
+                    Icon(Icons.Rounded.ChatBubbleOutline, "历史对话", Modifier.size(22.dp))
+                }
+                IconButton(onClick = onSettingsClick) {
+                    Icon(Icons.Rounded.Settings, "啾信设置", Modifier.size(22.dp))
+                }
+            }
+        )
+        return
+    }
     // JUUSTAGRAM 设计：毛玻璃头部 bg-white/85 + backdrop-blur(8px)
     val bgColor = if (isDark) JuusColors.Dark.FooterBg else JuusColors.FooterBg
     val contentColor = if (isDark) JuusColors.Dark.TextPrimary else JuusColors.TextPrimary

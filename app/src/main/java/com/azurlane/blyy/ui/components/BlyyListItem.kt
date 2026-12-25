@@ -20,12 +20,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material3.Icon
+import com.azurlane.blyy.ui.miuix.BlyyIcon as Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
+import com.azurlane.blyy.ui.miuix.BlyySnackbar as Snackbar
+import com.azurlane.blyy.ui.miuix.BlyySnackbarHost as SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
+import com.azurlane.blyy.ui.miuix.BlyyText as Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,6 +49,8 @@ import com.azurlane.blyy.ui.theme.LocalIsDark
 import com.azurlane.blyy.ui.theme.LocalUiStyle
 import com.azurlane.blyy.ui.theme.isCommandCenter
 import com.azurlane.blyy.ui.theme.isWatchScreen
+import com.azurlane.blyy.ui.miuix.MiuixListItem
+import com.azurlane.blyy.ui.miuix.isMiuixUi
 
 /**
  * 统一列表项 — 设置行/导航行的唯一实现（V2 §6.9 规格）。
@@ -79,6 +81,13 @@ fun BlyyListItem(
     onClick: (() -> Unit)? = null,
     asCard: Boolean = false
 ) {
+    if (isMiuixUi()) {
+        MiuixListItem(
+            title = title, modifier = modifier, subtitle = subtitle, leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon, onClick = onClick, asCard = asCard
+        )
+        return
+    }
     val isCommandCenter = LocalUiStyle.current.isCommandCenter()
     val isWatch = isWatchScreen()
 

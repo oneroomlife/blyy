@@ -327,23 +327,34 @@ fun GalleryScreen(
     AdaptiveScreenBackground(
         modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
     ) {
-        val statusBarTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val isMiuixGallery = LocalUiStyle.current == UiStyle.MIUIX
+        val statusBarTopPadding = if (isMiuixGallery) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         // 顶部栏已合并为单面板：用实测高度（px→dp）替代旧的固定内边距，
         // 未测得前回退固定值，避免首帧内容跳动
         val headerTopPadding = if (headerHeightPx > 0) {
-            with(LocalDensity.current) { headerHeightPx.toDp() } + AppSpacing.Lg
+            with(LocalDensity.current) { headerHeightPx.toDp() } + if (isMiuixGallery) 8.dp else AppSpacing.Lg
         } else {
             AppSpacing.TopBar.ContentTopPadding
         }
         val fixedTopPadding = statusBarTopPadding + headerTopPadding
-        val fixedBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
-            AppSpacing.TopBar.ContentBottomPadding
+        val fixedBottomPadding = if (isMiuixGallery) {
+            8.dp
+        } else {
+            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
+                AppSpacing.TopBar.ContentBottomPadding
+        }
+        val adaptiveCardMinWidth = if (isMiuixGallery) {
+            // 1.3x 字号下从 5 列降为 4 列，给长舰名与舰种标签留出完整展示宽度
+            if (LocalDensity.current.fontScale >= 1.25f) 172.dp else 148.dp
+        } else {
+            AppSpacing.Card.MinWidth
+        }
 
         when {
             // 1. 首次加载中（无数据）→ 全屏 shimmer
             state.isLoading && filteredShips.isEmpty() -> {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = AppSpacing.Card.MinWidth),
+                    columns = GridCells.Adaptive(minSize = adaptiveCardMinWidth),
                     contentPadding = PaddingValues(
                         start = AppSpacing.Screen.Horizontal,
                         end = AppSpacing.Screen.Horizontal,
@@ -385,7 +396,7 @@ fun GalleryScreen(
             else -> {
                 Box(modifier = Modifier.fillMaxSize()) {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = AppSpacing.Card.MinWidth),
+                        columns = GridCells.Adaptive(minSize = adaptiveCardMinWidth),
                         contentPadding = PaddingValues(
                             start = AppSpacing.Screen.Horizontal,
                             end = AppSpacing.Screen.Horizontal,

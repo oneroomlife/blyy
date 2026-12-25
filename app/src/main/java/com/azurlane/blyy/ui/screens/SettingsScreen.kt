@@ -44,6 +44,7 @@ import com.azurlane.blyy.ui.components.BlyyTopBar
 import com.azurlane.blyy.ui.theme.AppSpacing
 import com.azurlane.blyy.ui.theme.UiStyle
 import com.azurlane.blyy.ui.theme.isCommandCenter
+import com.azurlane.blyy.ui.theme.isMiuix
 import com.azurlane.blyy.viewmodel.ArchiveType
 import com.azurlane.blyy.viewmodel.SettingsViewModel
 
@@ -80,6 +81,18 @@ fun SettingsScreen(
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             viewModel.clearDiagnosticsMessage()
         }
+    }
+
+    if (uiStyle.isMiuix()) {
+        MiuixSettingsScreen(
+            onBack = onBack,
+            onNavigateToAssistantConfig = onNavigateToAssistantConfig,
+            onNavigateToJiuxinConfig = onNavigateToJiuxinConfig,
+            onNavigateToAppIconSettings = onNavigateToAppIconSettings,
+            onNavigateToBackup = onNavigateToBackup,
+            viewModel = viewModel
+        )
+        return
     }
 
     BlyyScreenScaffold(
@@ -120,6 +133,13 @@ fun SettingsScreen(
                                 if (enabled) UiStyle.COMMAND_CENTER else UiStyle.CLASSIC
                             )
                         }
+                    )
+                    BlyyListItem(
+                        leadingIcon = Icons.Rounded.Palette,
+                        title = "Miuix 主题",
+                        subtitle = "小米澎湃风格 · 卡片分组、系统字体层级与 Monet 配色",
+                        onClick = { viewModel.setUiStyle(UiStyle.MIUIX) },
+                        asCard = true
                     )
                 }
             }

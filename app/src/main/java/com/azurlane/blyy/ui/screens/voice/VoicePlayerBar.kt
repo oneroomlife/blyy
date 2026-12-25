@@ -77,6 +77,8 @@ import com.azurlane.blyy.ui.components.BlyyPanel
 import com.azurlane.blyy.ui.components.BlyySpeechBubble
 import com.azurlane.blyy.ui.components.BlyyTopBar
 import com.azurlane.blyy.ui.theme.LocalUiStyle
+import com.azurlane.blyy.ui.miuix.isMiuixUi
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.azurlane.blyy.ui.theme.isCommandCenter
 import com.azurlane.blyy.ui.theme.*
 import com.azurlane.blyy.viewmodel.PlayerUiState
@@ -108,7 +110,13 @@ internal fun GlassPlayerControlBar(
     onVoiceIntent: (VoiceIntent) -> Unit
 ) {
     val isDark = LocalIsDark.current
-    val glassSurface = if (isDark) AppColors.GlassSurfaceDark else AppColors.GlassSurfaceLight
+    val glassSurface = if (isMiuixUi()) {
+        MiuixTheme.colorScheme.surfaceContainer
+    } else if (isDark) {
+        AppColors.GlassSurfaceDark
+    } else {
+        AppColors.GlassSurfaceLight
+    }
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
     val screenWidthPx = remember(configuration, density) {
@@ -574,7 +582,20 @@ internal fun ExpandedPlayerBar(
         }
     }
 
-    if (LocalUiStyle.current.isCommandCenter()) {
+    if (isMiuixUi()) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.Lg, vertical = AppSpacing.Sm)
+                .alpha(animatedAlpha),
+            shape = RoundedCornerShape(AppSpacing.Corner.Xxl),
+            color = glassSurface,
+            contentColor = MiuixTheme.colorScheme.onSurfaceContainer,
+            shadowElevation = AppSpacing.Elevation.Md
+        ) {
+            playerContent()
+        }
+    } else if (LocalUiStyle.current.isCommandCenter()) {
         BlyyPanel(
             modifier = Modifier
                 .fillMaxWidth()

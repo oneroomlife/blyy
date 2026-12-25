@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.azurlane.blyy.ui.theme.*
+import com.azurlane.blyy.ui.miuix.MiuixGalleryTopBar
 import com.azurlane.blyy.viewmodel.ArchiveType
 import com.azurlane.blyy.viewmodel.GalleryIntent
 import com.azurlane.blyy.viewmodel.GalleryViewState
@@ -103,6 +104,25 @@ internal fun AdaptiveGalleryTopBar(
     onHeaderHeightChanged: (Int) -> Unit = {}
 ) {
     val uiStyle = LocalUiStyle.current
+    if (uiStyle == UiStyle.MIUIX) {
+        MiuixGalleryTopBar(
+            title = title,
+            totalCount = totalCount,
+            filteredCount = filteredCount,
+            searchInput = searchInput,
+            onSearchInputChange = onSearchInputChange,
+            onSubmitSearch = onSubmitSearch,
+            suggestions = suggestions,
+            onSuggestionClick = onSuggestionClick,
+            onFilterClick = onFilterClick,
+            activeFilterCount = activeFilterCount,
+            archiveType = archiveType,
+            onSwitchArchive = onSwitchArchive,
+            visibleArchiveTabs = visibleArchiveTabs,
+            onHeaderHeightChanged = onHeaderHeightChanged
+        )
+        return
+    }
     val isCommandCenter = uiStyle.isCommandCenter()
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current

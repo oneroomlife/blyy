@@ -10,19 +10,24 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import com.azurlane.blyy.ui.miuix.BlyyIcon as Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.azurlane.blyy.ui.miuix.BlyyModalBottomSheet as ModalBottomSheet
+import com.azurlane.blyy.ui.miuix.BlyyText as Text
+import com.azurlane.blyy.ui.miuix.BlyyTextButton as TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +45,19 @@ import com.azurlane.blyy.ui.theme.BlyyShapes
 import com.azurlane.blyy.ui.theme.LocalIsDark
 import com.azurlane.blyy.ui.theme.LocalUiStyle
 import com.azurlane.blyy.ui.theme.isCommandCenter
+import com.azurlane.blyy.ui.miuix.isMiuixUi
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.basic.Button as MiuixButton
+import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 统一确认对话框 — 替代各 Screen 直接使用 AlertDialog 时的样式不一致问题。
@@ -69,6 +87,73 @@ fun BlyyConfirmDialog(
     isDestructive: Boolean = false,
     icon: ImageVector? = null
 ) {
+    if (isMiuixUi()) {
+        val c = MiuixTheme.colorScheme
+        var visible by remember { mutableStateOf(true) }
+        var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+        OverlayDialog(
+            show = visible,
+            title = title,
+            summary = message,
+            onDismissRequest = {
+                pendingAction = onDismiss
+                visible = false
+            },
+            onDismissFinished = {
+                val action = pendingAction
+                pendingAction = null
+                action?.invoke()
+            }
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                if (icon != null) {
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Icon(icon, null, Modifier.size(28.dp), tint = if (isDestructive) c.error else c.primary)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    MiuixButton(
+                        onClick = {
+                            pendingAction = onDismiss
+                            visible = false
+                        },
+                        modifier = Modifier.weight(1f),
+                        minHeight = 48.dp,
+                        colors = MiuixButtonDefaults.buttonColors(
+                            color = c.secondaryContainer,
+                            contentColor = c.onSecondaryContainer
+                        )
+                    ) {
+                        MiuixText(dismissText, style = MiuixTheme.textStyles.button, color = c.onSecondaryContainer)
+                    }
+                    MiuixButton(
+                        onClick = {
+                            pendingAction = onConfirm
+                            visible = false
+                        },
+                        modifier = Modifier.weight(1f),
+                        minHeight = 48.dp,
+                        colors = if (isDestructive) {
+                            MiuixButtonDefaults.buttonColors(color = c.error, contentColor = c.onError)
+                        } else {
+                            MiuixButtonDefaults.buttonColorsPrimary()
+                        }
+                    ) {
+                        MiuixText(
+                            confirmText,
+                            style = MiuixTheme.textStyles.button,
+                            color = if (isDestructive) c.onError else c.onPrimary
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
     val isCommandCenter = LocalUiStyle.current.isCommandCenter()
     val confirmColor = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
 
@@ -134,6 +219,10 @@ fun BlyyDialog(
     onDismiss: () -> Unit,
     content: @Composable () -> Unit
 ) {
+    if (isMiuixUi()) {
+        OverlayDialog(show = true, onDismissRequest = onDismiss) { content() }
+        return
+    }
     val isCommandCenter = LocalUiStyle.current.isCommandCenter()
 
     BasicAlertDialog(
@@ -183,6 +272,32 @@ fun BlyyFormDialog(
     icon: (@Composable () -> Unit)? = null,
     titleStyle: TextStyle = AppTypography.TitleLargeBold
 ) {
+    if (isMiuixUi()) {
+        OverlayDialog(show = true, title = title, onDismissRequest = onDismiss) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // 横屏 + 较大字体下表单内容可能高于 Miuix Dialog 的内容槽位：
+                // 内容区独立滚动，操作按钮固定在底部，避免被裁剪。
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 140.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    icon?.invoke()
+                    text()
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    dismissButton?.invoke()
+                    confirmButton()
+                }
+            }
+        }
+        return
+    }
     val isCommandCenter = LocalUiStyle.current.isCommandCenter()
 
     AlertDialog(
@@ -221,6 +336,23 @@ fun BlyyBottomSheet(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    if (isMiuixUi()) {
+        var visible by remember { mutableStateOf(true) }
+        OverlayBottomSheet(
+            show = visible,
+            onDismissRequest = { visible = false },
+            onDismissFinished = onDismissRequest,
+            backgroundColor = MiuixTheme.colorScheme.surface,
+            cornerRadius = 24.dp
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
+            ) {
+                content()
+            }
+        }
+        return
+    }
     val isCommandCenter = LocalUiStyle.current.isCommandCenter()
     val isDark = LocalIsDark.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.azurlane.blyy.data.local.PlayerSettingsDataStore
 import com.azurlane.blyy.data.repository.AssistantRepository
 import com.azurlane.blyy.ui.theme.UiStyle
+import com.azurlane.blyy.ui.theme.MiuixAppearanceMode
 import com.azurlane.blyy.util.AppIconManager
 import com.azurlane.blyy.util.AppIconType
 import com.azurlane.blyy.util.PinShortcutResult
@@ -61,6 +62,10 @@ class SettingsViewModel @Inject constructor(
     val forceDarkTheme: StateFlow<Boolean> = settings.forceDarkTheme
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
+    /** Miuix 三态深浅色模式（旧两套主题的 forceDarkTheme 语义不变） */
+    val miuixAppearanceMode: StateFlow<MiuixAppearanceMode> = settings.miuixAppearanceMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MiuixAppearanceMode.SYSTEM)
+
     val dynamicColorEnabled: StateFlow<Boolean> = settings.dynamicColorEnabled
         .stateIn(
             viewModelScope,
@@ -107,6 +112,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setForceDarkTheme(force: Boolean) {
         viewModelScope.launch { settings.setForceDarkTheme(force) }
+    }
+
+    fun setMiuixAppearanceMode(mode: MiuixAppearanceMode) {
+        viewModelScope.launch { settings.setMiuixAppearanceMode(mode) }
     }
 
     fun setDynamicColorEnabled(enabled: Boolean) {

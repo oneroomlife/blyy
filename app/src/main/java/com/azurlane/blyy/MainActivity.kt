@@ -26,6 +26,7 @@ import com.azurlane.blyy.service.PlaybackService
 import com.azurlane.blyy.ui.AppContent
 import com.azurlane.blyy.ui.theme.BlyyTheme
 import com.azurlane.blyy.ui.theme.UiStyle
+import com.azurlane.blyy.ui.theme.MiuixAppearanceMode
 import com.azurlane.blyy.util.OverlayPermissionHelper
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -115,8 +116,14 @@ class MainActivity : ComponentActivity() {
             val uiStyle by playerSettings.uiStyle.collectAsStateWithLifecycle(
                 initialValue = UiStyle.COMMAND_CENTER
             )
+            val miuixAppearanceMode by playerSettings.miuixAppearanceMode.collectAsStateWithLifecycle(
+                initialValue = MiuixAppearanceMode.SYSTEM
+            )
             val uiStyleReady by produceState(false) {
-                playerSettings.uiStyle.collect {
+                kotlinx.coroutines.flow.combine(
+                    playerSettings.uiStyle,
+                    playerSettings.miuixAppearanceMode
+                ) { _, _ -> true }.collect {
                     value = true
                 }
             }
@@ -130,8 +137,17 @@ class MainActivity : ComponentActivity() {
                 initialValue = true
             )
             val systemDark = isSystemInDarkTheme()
+            val effectiveDarkTheme = if (uiStyle == UiStyle.MIUIX) {
+                when (miuixAppearanceMode) {
+                    MiuixAppearanceMode.SYSTEM -> systemDark
+                    MiuixAppearanceMode.LIGHT -> false
+                    MiuixAppearanceMode.DARK -> true
+                }
+            } else {
+                if (forceDarkTheme) true else systemDark
+            }
             BlyyTheme(
-                darkTheme = if (forceDarkTheme) true else systemDark,
+                darkTheme = effectiveDarkTheme,
                 uiStyle = uiStyle,
                 dynamicColor = dynamicColorEnabled
             ) {

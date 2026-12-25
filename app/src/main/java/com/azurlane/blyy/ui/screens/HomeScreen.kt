@@ -63,6 +63,7 @@ import com.azurlane.blyy.ui.components.BlyyTopBar
 import com.azurlane.blyy.ui.components.ShipCard
 import com.azurlane.blyy.ui.components.ShipCardShimmer
 import com.azurlane.blyy.ui.components.adaptiveGlassSurface
+import com.azurlane.blyy.ui.miuix.MiuixHomeScreen
 import com.azurlane.blyy.ui.theme.*
 import com.azurlane.blyy.viewmodel.HomeIntent
 import com.azurlane.blyy.viewmodel.HomeViewState
@@ -124,6 +125,17 @@ fun HomeScreen(
     val context = LocalContext.current
     val uiStyle = LocalUiStyle.current
     val isCommandCenter = uiStyle.isCommandCenter()
+    if (uiStyle == UiStyle.MIUIX) {
+        MiuixHomeScreen(
+            state = state,
+            onIntent = onIntent,
+            onShipClick = onShipClick,
+            onNavigateToGallery = onNavigateToGallery,
+            onShowGallery = onShowGallery,
+            onOpenMenu = onOpenMenu
+        )
+        return
+    }
 
     // wiki 名称映射为常量，避免每次调用 openWiki 都重建 Map
     // openWiki 包装为 remember 化的 val，避免每次重组重新分配闭包

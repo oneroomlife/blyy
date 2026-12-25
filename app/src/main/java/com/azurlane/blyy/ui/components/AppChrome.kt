@@ -71,17 +71,17 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Support
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
+import com.azurlane.blyy.ui.miuix.BlyyCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.azurlane.blyy.ui.miuix.BlyyIcon as Icon
+import com.azurlane.blyy.ui.miuix.BlyyIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.azurlane.blyy.ui.miuix.BlyySurface as Surface
+import com.azurlane.blyy.ui.miuix.BlyyText as Text
+import com.azurlane.blyy.ui.miuix.BlyyTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -404,6 +404,130 @@ data class DrawerMenuItem(
 )
 
 @Composable
+internal fun drawerMenuItems(): List<DrawerMenuItem> = listOf(
+            DrawerMenuItem(
+                route = "secretary_mode",
+                label = "今日秘书舰",
+                icon = Icons.Rounded.Person,
+                description = "设置常驻秘书舰，点击播放语音",
+                color = MaterialTheme.colorScheme.primary,
+                group = "娱乐"
+            ),
+            DrawerMenuItem(
+                route = "live2d",
+                label = "Live2D 皮肤",
+                icon = Icons.Rounded.ViewInAr,
+                description = "导入并查看本地 Live2D 模型",
+                color = MaterialTheme.colorScheme.tertiary,
+                group = "娱乐"
+            ),
+            DrawerMenuItem(
+                route = "gameimport",
+                label = "游戏资源导入",
+                icon = Icons.Rounded.CloudDownload,
+                description = "导入 SD 小人 / 动态皮肤 / 立绘 / Live2D 资源包",
+                color = MaterialTheme.colorScheme.secondary,
+                group = "娱乐"
+            ),
+            DrawerMenuItem(
+                route = "birthday_calendar",
+                label = "生日日历",
+                icon = Icons.Rounded.Cake,
+                description = "查看舰娘生日与近期寿星",
+                color = MaterialTheme.colorScheme.primary,
+                group = "娱乐"
+            ),
+            DrawerMenuItem(
+                route = "guess_image",
+                label = "看图识舰娘",
+                icon = Icons.Rounded.Image,
+                description = "通过图片辨认舰娘",
+                color = MaterialTheme.colorScheme.primary,
+                group = "挑战"
+            ),
+            DrawerMenuItem(
+                route = "guess_voice",
+                label = "听音识舰娘",
+                icon = Icons.Rounded.MusicNote,
+                description = "通过语音辨认舰娘",
+                color = MaterialTheme.colorScheme.secondary,
+                group = "挑战"
+            ),
+            DrawerMenuItem(
+                route = "guess_skill",
+                label = "技能识舰娘",
+                icon = Icons.Rounded.AutoAwesome,
+                description = "通过技能图标辨认舰娘",
+                color = MaterialTheme.colorScheme.tertiary,
+                group = "挑战"
+            ),
+            DrawerMenuItem(
+                route = "guess_history",
+                label = "历史记录",
+                icon = Icons.Rounded.History,
+                description = "查看游戏战绩与统计",
+                color = MaterialTheme.colorScheme.tertiary,
+                group = "挑战"
+            ),
+            DrawerMenuItem(
+                route = "my_scores",
+                label = "我的成绩榜",
+                icon = Icons.Rounded.EmojiEvents,
+                description = "个人历史成绩与纪录（本地）",
+                color = MaterialTheme.colorScheme.primary,
+                group = "挑战"
+            ),
+            DrawerMenuItem(
+                route = "assistant",
+                label = "碧蓝航线助手",
+                icon = Icons.Rounded.Support,
+                description = "查询指挥官信息与建造记录",
+                color = MaterialTheme.colorScheme.secondary,
+                group = "工具"
+            ),
+            DrawerMenuItem(
+                route = "jiuxin_conversation_list",
+                label = "啾信",
+                icon = Icons.Rounded.SmartToy,
+                description = "与AI舰娘对话",
+                color = MaterialTheme.colorScheme.primary,
+                group = "工具"
+            ),
+            DrawerMenuItem(
+                route = "watermark_camera",
+                label = "水印相机",
+                icon = Icons.Rounded.PhotoCamera,
+                description = "拍照或选图添加舰娘水印",
+                color = MaterialTheme.colorScheme.secondary,
+                group = "工具"
+            ),
+            DrawerMenuItem(
+                route = "settings",
+                label = "设置",
+                icon = Icons.Rounded.Settings,
+                description = "界面风格与显示偏好",
+                color = MaterialTheme.colorScheme.tertiary,
+                group = "系统"
+            ),
+            DrawerMenuItem(
+                route = "backup_restore",
+                label = "备份与恢复",
+                icon = Icons.Rounded.Backup,
+                description = "换机迁移与回滚（誓约/成绩/设置）",
+                color = MaterialTheme.colorScheme.primary,
+                group = "系统"
+            ),
+            DrawerMenuItem(
+                route = Screen.About.route,
+                label = "关于",
+                icon = Icons.Rounded.Star,
+                description = "了解更多信息",
+                color = MaterialTheme.colorScheme.primary,
+                group = "系统"
+            )
+        )
+
+@Composable
 internal fun ModernDrawerSheet(
     currentRoute: String?,
     onNavigate: (String) -> Unit,
@@ -415,128 +539,7 @@ internal fun ModernDrawerSheet(
     val glassSurface = if (isDark) AppColors.GlassSurfaceDark else AppColors.GlassSurfaceLight
     val accentColor = MaterialTheme.colorScheme.primary
 
-    val menuItems = listOf(
-        DrawerMenuItem(
-            route = "secretary_mode",
-            label = "今日秘书舰",
-            icon = Icons.Rounded.Person,
-            description = "设置常驻秘书舰，点击播放语音",
-            color = MaterialTheme.colorScheme.primary,
-            group = "娱乐"
-        ),
-        DrawerMenuItem(
-            route = "live2d",
-            label = "Live2D 皮肤",
-            icon = Icons.Rounded.ViewInAr,
-            description = "导入并查看本地 Live2D 模型",
-            color = MaterialTheme.colorScheme.tertiary,
-            group = "娱乐"
-        ),
-        DrawerMenuItem(
-            route = "gameimport",
-            label = "游戏资源导入",
-            icon = Icons.Rounded.CloudDownload,
-            description = "导入 SD 小人 / 动态皮肤 / 立绘 / Live2D 资源包",
-            color = MaterialTheme.colorScheme.secondary,
-            group = "娱乐"
-        ),
-        DrawerMenuItem(
-            route = "birthday_calendar",
-            label = "生日日历",
-            icon = Icons.Rounded.Cake,
-            description = "查看舰娘生日与近期寿星",
-            color = MaterialTheme.colorScheme.primary,
-            group = "娱乐"
-        ),
-        DrawerMenuItem(
-            route = "guess_image",
-            label = "看图识舰娘",
-            icon = Icons.Rounded.Image,
-            description = "通过图片辨认舰娘",
-            color = MaterialTheme.colorScheme.primary,
-            group = "挑战"
-        ),
-        DrawerMenuItem(
-            route = "guess_voice",
-            label = "听音识舰娘",
-            icon = Icons.Rounded.MusicNote,
-            description = "通过语音辨认舰娘",
-            color = MaterialTheme.colorScheme.secondary,
-            group = "挑战"
-        ),
-        DrawerMenuItem(
-            route = "guess_skill",
-            label = "技能识舰娘",
-            icon = Icons.Rounded.AutoAwesome,
-            description = "通过技能图标辨认舰娘",
-            color = MaterialTheme.colorScheme.tertiary,
-            group = "挑战"
-        ),
-        DrawerMenuItem(
-            route = "guess_history",
-            label = "历史记录",
-            icon = Icons.Rounded.History,
-            description = "查看游戏战绩与统计",
-            color = MaterialTheme.colorScheme.tertiary,
-            group = "挑战"
-        ),
-        DrawerMenuItem(
-            route = "my_scores",
-            label = "我的成绩榜",
-            icon = Icons.Rounded.EmojiEvents,
-            description = "个人历史成绩与纪录（本地）",
-            color = MaterialTheme.colorScheme.primary,
-            group = "挑战"
-        ),
-        DrawerMenuItem(
-            route = "assistant",
-            label = "碧蓝航线助手",
-            icon = Icons.Rounded.Support,
-            description = "查询指挥官信息与建造记录",
-            color = MaterialTheme.colorScheme.secondary,
-            group = "工具"
-        ),
-        DrawerMenuItem(
-            route = "jiuxin_conversation_list",
-            label = "啾信",
-            icon = Icons.Rounded.SmartToy,
-            description = "与AI舰娘对话",
-            color = MaterialTheme.colorScheme.primary,
-            group = "工具"
-        ),
-        DrawerMenuItem(
-            route = "watermark_camera",
-            label = "水印相机",
-            icon = Icons.Rounded.PhotoCamera,
-            description = "拍照或选图添加舰娘水印",
-            color = MaterialTheme.colorScheme.secondary,
-            group = "工具"
-        ),
-        DrawerMenuItem(
-            route = "settings",
-            label = "设置",
-            icon = Icons.Rounded.Settings,
-            description = "界面风格与显示偏好",
-            color = MaterialTheme.colorScheme.tertiary,
-            group = "系统"
-        ),
-        DrawerMenuItem(
-            route = "backup_restore",
-            label = "备份与恢复",
-            icon = Icons.Rounded.Backup,
-            description = "换机迁移与回滚（誓约/成绩/设置）",
-            color = MaterialTheme.colorScheme.primary,
-            group = "系统"
-        ),
-        DrawerMenuItem(
-            route = Screen.About.route,
-            label = "关于",
-            icon = Icons.Rounded.Star,
-            description = "了解更多信息",
-            color = MaterialTheme.colorScheme.primary,
-            group = "系统"
-        )
-    )
+    val menuItems = drawerMenuItems()
 
     val groupedItems = menuItems.groupBy { it.group }
 

@@ -16,6 +16,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.azurlane.blyy.data.backup.PrefBackup
 import com.azurlane.blyy.data.model.VoiceLanguage
 import com.azurlane.blyy.ui.theme.UiStyle
+import com.azurlane.blyy.ui.theme.MiuixAppearanceMode
 import com.azurlane.blyy.viewmodel.ArchiveType
 import com.azurlane.blyy.viewmodel.PlayMode
 import android.util.Log
@@ -106,6 +107,8 @@ class PlayerSettingsDataStore @Inject constructor(
 
         // 外观设置
         private val UI_STYLE_KEY = stringPreferencesKey("ui_style")
+        // Miuix 三态深浅色模式（SYSTEM / LIGHT / DARK），旧两套主题不读取此键
+        private val MIUIX_APPEARANCE_MODE_KEY = stringPreferencesKey("miuix_appearance_mode")
         private val FORCE_DARK_THEME_KEY = booleanPreferencesKey("force_dark_theme")
         private val DYNAMIC_COLOR_KEY = booleanPreferencesKey("dynamic_color_enabled")
         private val HIDE_STATUS_BAR_KEY = booleanPreferencesKey("hide_status_bar")
@@ -395,7 +398,17 @@ class PlayerSettingsDataStore @Inject constructor(
     val uiStyle: Flow<UiStyle> = safeData.map { prefs ->
         when (prefs[UI_STYLE_KEY]) {
             UiStyle.CLASSIC.name -> UiStyle.CLASSIC
+            UiStyle.MIUIX.name -> UiStyle.MIUIX
             else -> UiStyle.COMMAND_CENTER
+        }
+    }
+
+    /** Miuix 三态深浅色模式，默认跟随系统 */
+    val miuixAppearanceMode: Flow<MiuixAppearanceMode> = safeData.map { prefs ->
+        when (prefs[MIUIX_APPEARANCE_MODE_KEY]) {
+            MiuixAppearanceMode.LIGHT.name -> MiuixAppearanceMode.LIGHT
+            MiuixAppearanceMode.DARK.name -> MiuixAppearanceMode.DARK
+            else -> MiuixAppearanceMode.SYSTEM
         }
     }
 
@@ -626,6 +639,12 @@ class PlayerSettingsDataStore @Inject constructor(
     suspend fun setUiStyle(style: UiStyle) {
         context.dataStore.edit { prefs ->
             prefs[UI_STYLE_KEY] = style.name
+        }
+    }
+
+    suspend fun setMiuixAppearanceMode(mode: MiuixAppearanceMode) {
+        context.dataStore.edit { prefs ->
+            prefs[MIUIX_APPEARANCE_MODE_KEY] = mode.name
         }
     }
 

@@ -1,0 +1,132 @@
+[
+  {
+    "route": "home",
+    "file": "docs/miuix/baseline/command_light_home.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "gallery",
+    "file": "docs/miuix/baseline/command_light_gallery.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "settings",
+    "file": "docs/miuix/baseline/command_light_settings.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "about",
+    "file": "docs/miuix/baseline/command_light_about.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "backup_restore",
+    "file": "docs/miuix/baseline/command_light_backup_restore.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "app_icon_settings",
+    "file": "docs/miuix/baseline/command_light_app_icon_settings.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "assistant",
+    "file": "docs/miuix/baseline/command_light_assistant.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "assistant_config",
+    "file": "docs/miuix/baseline/command_light_assistant_config.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "jiuxin_config",
+    "file": "docs/miuix/baseline/command_light_jiuxin_config.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "jiuxin_chat",
+    "file": "docs/miuix/baseline/command_light_jiuxin_chat.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "jiuxin_conversation_list",
+    "file": "docs/miuix/baseline/command_light_jiuxin_conversation_list.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "secretary_mode",
+    "file": "docs/miuix/baseline/command_light_secretary_mode.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "secretary_settings",
+    "file": "docs/miuix/baseline/command_light_secretary_settings.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "birthday_calendar",
+    "file": "docs/miuix/baseline/command_light_birthday_calendar.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "live2d",
+    "file": "docs/miuix/baseline/command_light_live2d.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "gameimport",
+    "file": "docs/miuix/baseline/command_light_gameimport.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "guess_image",
+    "file": "docs/miuix/baseline/command_light_guess_image.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "guess_voice",
+    "file": "docs/miuix/baseline/command_light_guess_voice.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "guess_skill",
+    "file": "docs/miuix/baseline/command_light_guess_skill.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "guess_history",
+    "file": "docs/miuix/baseline/command_light_guess_history.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "my_scores",
+    "file": "docs/miuix/baseline/command_light_my_scores.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "watermark_camera",
+    "file": "docs/miuix/baseline/command_light_watermark_camera.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "sd_resource_gallery",
+    "file": "docs/miuix/baseline/command_light_sd_resource_gallery.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "secretary_random",
+    "file": "docs/miuix/baseline/command_light_secretary_random.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "secretary_pick_home",
+    "file": "docs/miuix/baseline/command_light_secretary_pick_home.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "route": "secretary_pick_gallery",
+    "file": "docs/miuix/baseline/command_light_secretary_pick_gallery.png",
+    "focus": "mCurrentFocus=Window{1de2af u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  }
+]

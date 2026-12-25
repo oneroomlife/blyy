@@ -70,19 +70,21 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.automirrored.rounded.List
 import com.azurlane.blyy.ui.components.BlyyFormDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.azurlane.blyy.ui.miuix.isMiuixUi
+import com.azurlane.blyy.ui.miuix.MiuixEmptyState
+import com.azurlane.blyy.ui.miuix.BlyyDropdownMenu as DropdownMenu
+import com.azurlane.blyy.ui.miuix.BlyyDropdownMenuItem as DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.azurlane.blyy.ui.miuix.BlyyIcon as Icon
+import com.azurlane.blyy.ui.miuix.BlyyIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
+import com.azurlane.blyy.ui.miuix.BlyyModalBottomSheet as ModalBottomSheet
+import com.azurlane.blyy.ui.miuix.BlyyOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.azurlane.blyy.ui.miuix.BlyySlider as Slider
+import com.azurlane.blyy.ui.miuix.BlyySwitch as Switch
+import com.azurlane.blyy.ui.miuix.BlyyText as Text
+import com.azurlane.blyy.ui.miuix.BlyyTextButton as TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -239,6 +241,18 @@ internal fun EmptyChatState(
     isDark: Boolean,
     onBack: () -> Unit
 ) {
+    if (isMiuixUi()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            MiuixEmptyState(
+                icon = Icons.Rounded.ChatBubbleOutline,
+                title = "暂无对话",
+                description = "返回列表新建对话",
+                actionLabel = "返回列表",
+                onAction = onBack
+            )
+        }
+        return
+    }
     val primaryColor = if (isDark) JuusPalette.Dark.Primary else JuusPalette.Primary
     val hintColor = if (isDark) JuusPalette.Dark.TextTertiary else JuusPalette.TextTertiary
     val titleColor = if (isDark) JuusPalette.Dark.TextPrimary else JuusPalette.TextPrimary
