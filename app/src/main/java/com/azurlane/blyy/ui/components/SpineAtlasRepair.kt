@@ -61,6 +61,9 @@ internal object AtlasGutterRepair {
         if (buffer.capacity().toLong() < required) {
             throw IllegalArgumentException("RGBA buffer too small: ${buffer.capacity()} < $required")
         }
+        // 外扩只是整像素搬运：用 IntBuffer 视图一次复制 4 字节，避免每像素 8 次
+        // DirectByteBuffer 逐字节访问（大图集上外扩 10 万+ 像素时差异明显）。
+        val packedPixels = buffer.apply { rewind() }.asIntBuffer()
 
         val valid = regions.mapNotNull { r ->
             val left = r.left.coerceIn(0, width)
@@ -87,7 +90,7 @@ internal object AtlasGutterRepair {
                 val topY = r.top - d
                 if (topY >= 0) {
                     extruded += copyRow(
-                        buffer, width, owned, r, topY,
+                        packedPixels, width, owned, r, topY,
                         fromX = r.left - d, toX = r.right - 1 + d,
                         srcRow = r.top
                     )
@@ -95,7 +98,7 @@ internal object AtlasGutterRepair {
                 val bottomY = r.bottom - 1 + d
                 if (bottomY < height) {
                     extruded += copyRow(
-                        buffer, width, owned, r, bottomY,
+                        packedPixels, width, owned, r, bottomY,
                         fromX = r.left - d, toX = r.right - 1 + d,
                         srcRow = r.bottom - 1
                     )
@@ -106,8 +109,12 @@ internal object AtlasGutterRepair {
                 for (y in (r.top - d + 1)..(r.bottom - 1 + d - 1)) {
                     if (y < 0 || y >= height) continue
                     val srcY = y.coerceIn(r.top, r.bottom - 1)
-                    if (leftX >= 0) extruded += copyPixel(buffer, width, owned, leftX, y, r.left, srcY)
-                    if (rightX < width) extruded += copyPixel(buffer, width, owned, rightX, y, r.right - 1, srcY)
+                    if (leftX >= 0) {
+                        extruded += copyPixel(packedPixels, width, owned, leftX, y, r.left, srcY)
+                    }
+                    if (rightX < width) {
+                        extruded += copyPixel(packedPixels, width, owned, rightX, y, r.right - 1, srcY)
+                    }
                 }
             }
         }
@@ -115,7 +122,7 @@ internal object AtlasGutterRepair {
     }
 
     private fun copyRow(
-        buffer: ByteBuffer,
+        pixels: java.nio.IntBuffer,
         pageWidth: Int,
         owned: BitSet,
         region: Rect,
@@ -128,13 +135,13 @@ internal object AtlasGutterRepair {
         for (x in fromX..toX) {
             if (x < 0 || x >= pageWidth) continue
             val sx = x.coerceIn(region.left, region.right - 1)
-            copied += copyPixel(buffer, pageWidth, owned, x, dstY, sx, srcRow)
+            copied += copyPixel(pixels, pageWidth, owned, x, dstY, sx, srcRow)
         }
         return copied
     }
 
     private fun copyPixel(
-        buffer: ByteBuffer,
+        pixels: java.nio.IntBuffer,
         pageWidth: Int,
         owned: BitSet,
         x: Int,
@@ -144,9 +151,7 @@ internal object AtlasGutterRepair {
     ): Int {
         val pixelIndex = y * pageWidth + x
         if (owned.get(pixelIndex)) return 0
-        val src = (srcY * pageWidth + srcX) * 4
-        val dst = pixelIndex * 4
-        for (i in 0 until 4) buffer.put(dst + i, buffer.get(src + i))
+        pixels.put(pixelIndex, pixels.get(srcY * pageWidth + srcX))
         owned.set(pixelIndex)
         return 1
     }
@@ -172,7 +177,12 @@ internal object SpineAtlasLoader {
         val extrudedPixels: Int,
         /** 纹理 → 页 PNG 的映射。纹理由修复后的 Pixmap 上传，不再持有 FileTextureData，
          *  但内容度量 / 命中测试仍需要从盘上的原 PNG 扫描每个 region 的不透明范围。 */
-        val pageFiles: Map<Texture, FileHandle>
+        val pageFiles: Map<Texture, FileHandle>,
+        /**
+         * 在本轮已解码/外扩的 Pixmap 上顺带算出的 region 可见范围。
+         * 调用方可直接复用，无需二次整页解码 PNG。
+         */
+        val regionAlpha: Map<String, RegionAlpha> = emptyMap()
     )
 
     /**
@@ -183,7 +193,8 @@ internal object SpineAtlasLoader {
     fun load(
         atlasFile: FileHandle,
         tag: String,
-        forcePremultipliedAlpha: Boolean = false
+        forcePremultipliedAlpha: Boolean = false,
+        includeRegionAlpha: Boolean = true
     ): Loaded {
         val data = TextureAtlas.TextureAtlasData(atlasFile, atlasFile.parent(), false)
         val pages = data.pages
@@ -194,6 +205,11 @@ internal object SpineAtlasLoader {
         val targetPremultiplied = explicitPma || forcePremultipliedAlpha
         val created = ArrayList<Texture>(pages.size)
         val pageFiles = LinkedHashMap<Texture, FileHandle>(pages.size)
+        val regionAlpha = if (includeRegionAlpha) {
+            HashMap<String, RegionAlpha>(data.regions.size)
+        } else {
+            null
+        }
         var regionCount = 0
         var extrudedTotal = 0
         try {
@@ -240,8 +256,8 @@ internal object SpineAtlasLoader {
                             Log.i(tag, "AtlasAlphaMode page=${page.name} straight→PMA (non-normal blend slots)")
                         }
                     }
-                    val rects = data.regions
-                        .filter { it.page === page }
+                    val pageRegions = data.regions.filter { it.page === page }
+                    val rects = pageRegions
                         .map { r ->
                             // 90/270° 旋转后，图集里占用的矩形宽高互换（与 TextureAtlas.load 一致）
                             val packedW = if (r.rotate) r.height else r.width
@@ -257,6 +273,26 @@ internal object SpineAtlasLoader {
                         margin = 2
                     )
                     extrudedTotal += stats.extrudedPixels
+                    // 同一份已解码 Pixmap 上顺带扫描 region alpha：避免过去
+                    // SpineAtlasAlpha.read 再次把整页 PNG 解一遍（SD 资源上常占数百毫秒）。
+                    // 外扩只写 region 外侧 gutter，不改变内部像素；PMA 只改 RGB 不改 alpha。
+                    if (regionAlpha != null) {
+                        val scanned = runCatching {
+                            SpineAtlasAlpha.readPage(
+                                pixels = pixmap.pixels,
+                                pageWidth = pixmap.width,
+                                pageHeight = pixmap.height,
+                                regions = pageRegions
+                            )
+                        }.onFailure {
+                            Log.w(tag, "图集 alpha 扫描失败，回退整块可见：${page.name}", it)
+                        }.getOrNull()
+                        if (scanned != null) {
+                            regionAlpha.putAll(scanned)
+                        } else {
+                            pageRegions.forEach { regionAlpha[it.name] = RegionAlpha.FULL }
+                        }
+                    }
                     // 上传到 GPU 后即可释放 CPU 侧 Pixmap；Texture 不保留像素副本。
                     val texture = Texture(pixmap, false)
                     created += texture
@@ -280,7 +316,15 @@ internal object SpineAtlasLoader {
                 "Atlas loaded: ${atlasFile.name()} pages=${pages.size} regions=$regionCount " +
                     "rgbaExtruded=$extrudedTotal pma=$pma"
             )
-            return Loaded(atlas, pma, pages.size, regionCount, extrudedTotal, pageFiles)
+            return Loaded(
+                atlas = atlas,
+                premultipliedAlpha = pma,
+                pageCount = pages.size,
+                regionCount = regionCount,
+                extrudedPixels = extrudedTotal,
+                pageFiles = pageFiles,
+                regionAlpha = regionAlpha ?: emptyMap()
+            )
         } catch (t: Throwable) {
             created.forEach { runCatching { it.dispose() } }
             throw t

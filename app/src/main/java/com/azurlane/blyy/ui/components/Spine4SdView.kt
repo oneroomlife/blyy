@@ -553,7 +553,8 @@ private class Spine4GlView(context: Context) : GLSurfaceView(context), GLSurface
         val loadedAtlas = SpineAtlasLoader.load(
             Gdx.files.absolute(atlasFile.absolutePath),
             TAG4,
-            forcePremultipliedAlpha = forcePma
+            forcePremultipliedAlpha = forcePma,
+            includeRegionAlpha = loadContentMetrics
         )
         val atlas = loadedAtlas.atlas
         try {
@@ -570,13 +571,8 @@ private class Spine4GlView(context: Context) : GLSurfaceView(context), GLSurface
                 data.animations.associate { it.name to it.duration }
             )
             idle?.let { state.setAnimation(0, it, true) }
-            val regionAlpha = if (loadContentMetrics) {
-                runCatching { SpineAtlasAlpha.read(atlas, loadedAtlas.pageFiles) }
-                    .onFailure { Log.w(TAG4, "图层 $layerName 图集 alpha 扫描失败，回退几何包围盒", it) }
-                    .getOrDefault(emptyMap())
-            } else {
-                emptyMap()
-            }
+            // 可见范围由图集加载器在同一份 Pixmap 上顺带算出，避免二次解码整页 PNG
+            val regionAlpha = if (loadContentMetrics) loadedAtlas.regionAlpha else emptyMap()
             return LayerRuntime(
                 layerName, atlas, loadedAtlas.premultipliedAlpha, data, skeleton, state, idle, regionAlpha
             )

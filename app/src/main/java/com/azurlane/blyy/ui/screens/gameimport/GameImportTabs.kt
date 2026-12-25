@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
 import com.azurlane.blyy.ui.components.BlyyAnimatedEmptyState
@@ -1204,10 +1205,12 @@ private fun AssetCard(
                             .data(it)
                             .crossfade(false)
                             .allowRgb565(true)
+                            // 源文件已在磁盘：再写一份 Coil 磁盘缓存只会重复占用空间、
+                            // 增加首屏滚动 IO；内存键仍带版本，重导入后照常刷新。
+                            .diskCachePolicy(CachePolicy.DISABLED)
                             .apply {
                                 if (previewCacheKey != null) {
                                     memoryCacheKey(previewCacheKey)
-                                    diskCacheKey(previewCacheKey)
                                 }
                             }
                             .build()
@@ -1219,6 +1222,7 @@ private fun AssetCard(
                             .data("file:///android_asset/blhx_avatar/$it")
                             .crossfade(false)
                             .allowRgb565(true)
+                            .diskCachePolicy(CachePolicy.DISABLED)
                             .build()
                     }
                 }

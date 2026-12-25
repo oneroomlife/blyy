@@ -136,4 +136,49 @@ class PremultipliedAlphaTest {
         assertEquals(100, buf.get(10).toInt() and 0xFF)
         assertEquals(255, buf.get(11).toInt() and 0xFF)
     }
+
+    @Test
+    fun `超过单处理块大小后跨块像素仍逐像素转换`() {
+        // w*h = 90,000 > CHUNK_PIXELS(65,536)，覆盖两个块及块边界两侧
+        val w = 300
+        val h = 300
+        val total = w * h
+        val marked = mapOf(
+            0 to intArrayOf(240, 200, 100, 128),
+            65_535 to intArrayOf(200, 100, 50, 64),
+            65_536 to intArrayOf(100, 50, 25, 32),
+            total - 1 to intArrayOf(80, 40, 20, 0)
+        )
+        val buf = rgbaBuffer(w, h) { i ->
+            marked[i] ?: intArrayOf(10, 20, 30, 255)
+        }
+        PremultipliedAlpha.premultiplyInPlace(buf, w, h)
+        // 块尾 65,535 与下一块头 65,536 都必须正确预乘
+        assertEquals(50, buf.get(65_535 * 4).toInt() and 0xFF)
+        assertEquals(32, buf.get(65_536 * 4 + 3).toInt() and 0xFF)
+        assertEquals(13, buf.get(65_536 * 4).toInt() and 0xFF)
+        assertEquals(6, buf.get(65_536 * 4 + 1).toInt() and 0xFF)
+        assertEquals(0, buf.get((total - 1) * 4 + 3).toInt() and 0xFF)
+        assertEquals(0, buf.get((total - 1) * 4).toInt() and 0xFF)
+
+        // 还原后应回到原色（±2 量化误差），且跨块边界不受影响
+        PremultipliedAlpha.unpremultiplyInPlace(buf, w, h)
+        for ((idx, expect) in listOf(
+            0 to intArrayOf(240, 200, 100, 128),
+            65_535 to intArrayOf(200, 100, 50, 64),
+            65_536 to intArrayOf(100, 50, 25, 32)
+        )) {
+            // 低 alpha 的预乘再还原存在量化误差（8bit 存储），容差随 alpha 放宽
+            val tolerance = kotlin.math.ceil(127.5 / expect[3]).toInt() + 2
+            for (c in 0..2) {
+                val got = buf.get(idx * 4 + c).toInt() and 0xFF
+                assertTrue(
+                    "像素 $idx 通道 $c 期望 ${expect[c]} 实际 $got（容差 $tolerance）",
+                    kotlin.math.abs(got - expect[c]) <= tolerance
+                )
+            }
+        }
+        assertEquals(255, buf.get(1 * 4 + 3).toInt() and 0xFF)
+        assertEquals(10, buf.get(1 * 4).toInt() and 0xFF)
+    }
 }

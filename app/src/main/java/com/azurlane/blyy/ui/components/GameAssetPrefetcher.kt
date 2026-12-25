@@ -9,11 +9,13 @@ import com.azurlane.blyy.util.GameBackdropResolver
 import com.azurlane.blyy.util.gameimport.GameAssetInfo
 import com.azurlane.blyy.util.gameimport.GameAssetKind
 import com.azurlane.blyy.util.gameimport.GameAssetViewerHandoff
+import com.azurlane.blyy.util.gameimport.SpineBinaryHeader
 import com.azurlane.blyy.util.gameimport.SpineSkinGrouping
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * 资源点击时的并行预热器。
@@ -34,12 +36,18 @@ object GameAssetPrefetcher {
         GameAssetViewerHandoff.put(asset)
         val app = context.applicationContext
 
-        if (asset.kind == GameAssetKind.DYNAMIC_SKIN) {
+        // Spine：后台解析同伴层目录并预热「混合模式探测」，让 GL 线程拿到图集前
+        // 少做一次完整的骨骼解析（Spine4BlendModeProbe 结果带文件指纹缓存）。
+        if (asset.isSpine) {
             scope.launch {
-                val layers = runCatching {
-                    SpineSkinGrouping.companionDirs(asset.dir, asset.id)
-                }.getOrDefault(listOf(asset.dir))
-                GameAssetViewerHandoff.putLayers(asset.kind, asset.id, layers)
+                val layers = if (asset.kind == GameAssetKind.DYNAMIC_SKIN) {
+                    runCatching { SpineSkinGrouping.companionDirs(asset.dir, asset.id) }
+                        .getOrDefault(listOf(asset.dir))
+                        .also { GameAssetViewerHandoff.putLayers(asset.kind, asset.id, it) }
+                } else {
+                    emptyList()
+                }
+                prewarmBlendModeProbes(asset, layers)
             }
         }
 
@@ -64,6 +72,43 @@ object GameAssetPrefetcher {
                 .crossfade(false)
                 .build()
             runCatching { Coil.imageLoader(app).enqueue(request) }
+        }
+    }
+
+    /**
+     * 提前探测各骨骼是否含 Screen/Additive/Multiply 槽。该探测需要完整解析一次
+     * `.skel`，原本串行压在 GL 线程的图集加载之前；点击时在 IO 线程先跑完，
+     * GL 线程只需查缓存，直接开始 PNG 解码/上传。
+     */
+    private fun prewarmBlendModeProbes(asset: GameAssetInfo, layerDirs: List<File>) {
+        val primary = asset.primarySkeleton ?: return
+        val candidates = if (asset.kind == GameAssetKind.DYNAMIC_SKIN) {
+            runCatching {
+                SpineLayerComposer.resolve(
+                    primaryDirPath = asset.dir.absolutePath,
+                    primaryAssetName = primary,
+                    extraDirPaths = layerDirs.map { it.absolutePath }
+                )
+            }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        val skelFiles = if (candidates.isNotEmpty()) {
+            candidates.map { File(it.dirPath, "${it.assetName}.skel") }
+        } else {
+            listOf(File(asset.dir, "$primary.skel"))
+        }
+        for (skelFile in skelFiles) {
+            if (!skelFile.isFile) continue
+            val major = runCatching { SpineBinaryHeader.readVersion(skelFile) }
+                .getOrNull()
+                ?.substringBefore('.')
+                ?.toIntOrNull()
+            if (major != null && major >= 4) {
+                Spine4BlendModeProbe.requiresPremultipliedAlpha(skelFile)
+            } else {
+                Spine38BlendModeProbe.requiresPremultipliedAlpha(skelFile)
+            }
         }
     }
 }

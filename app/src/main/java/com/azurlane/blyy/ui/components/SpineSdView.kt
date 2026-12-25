@@ -1091,7 +1091,8 @@ private class SpineRenderer(
                 val loadedAtlas = SpineAtlasLoader.load(
                     Gdx.files.absolute(atlasFile.absolutePath),
                     TAG,
-                    forcePremultipliedAlpha = forcePma
+                    forcePremultipliedAlpha = forcePma,
+                    includeRegionAlpha = false
                 )
                 val newAtlas = loadedAtlas.atlas
                 try {
@@ -1342,7 +1343,10 @@ private class SpineRenderer(
                 File(currentDirPath, "$currentAssetName.skel")
             )
             val loadedAtlas = SpineAtlasLoader.load(
-                atlasFile, TAG, forcePremultipliedAlpha = forcePma
+                atlasFile,
+                TAG,
+                forcePremultipliedAlpha = forcePma,
+                includeRegionAlpha = true
             )
             val newAtlas = loadedAtlas.atlas
             pendingAtlas = newAtlas
@@ -1398,10 +1402,9 @@ private class SpineRenderer(
                     ?: skeletonData.animations.take(1).map { it.name }
             }
 
-            // 图集不透明像素扫描只做一次：命中测试与内容度量共用同一份结果
-            regionAlpha = runCatching { SpineAtlasAlpha.read(newAtlas, loadedAtlas.pageFiles) }
-                .onFailure { Log.w(TAG, "图集 alpha 扫描失败，回退为整块可见", it) }
-                .getOrDefault(emptyMap())
+            // 可见范围随图集加载在同一份 Pixmap 上完成，命中测试与内容度量共用，
+            // 不再重新解码整页 PNG（SD 小人加载时少一次数百毫秒的磁盘解码）。
+            regionAlpha = loadedAtlas.regionAlpha
 
             val idleContent = measureContentBox(skeletonData, idleAnimNames)
             if (idleContent != null) {

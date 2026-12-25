@@ -271,11 +271,15 @@ class GameAssetLibrary @Inject constructor(
 
     private fun toSpineInfo(kind: GameAssetKind, dir: File): GameAssetInfo? {
         val meta = AssetMetaStore.readSpine(dir)
-        val skeletonFiles = dir.listFiles { f -> f.isFile && f.name.endsWith(".skel", true) }
-            ?.sortedBy { it.name }
-            .orEmpty()
-        val skeletons = meta?.skeletons?.map { it.name }
-            ?: skeletonFiles.map { it.nameWithoutExtension }
+        val metaSkeletons = meta?.skeletons?.map { it.name }.orEmpty()
+        // 侧车已记录骨骼列表时不再对每个目录 listFiles：几千个 Spine 资源的刷新
+        // 每轮可少掉数千次目录枚举；侧车缺失/为空（历史产物）才退回扫目录。
+        val skeletons = metaSkeletons.ifEmpty {
+            dir.listFiles { f -> f.isFile && f.name.endsWith(".skel", true) }
+                ?.sortedBy { it.name }
+                ?.map { it.nameWithoutExtension }
+                .orEmpty()
+        }
         if (skeletons.isEmpty()) return null
         val primary = meta?.primary?.takeIf { it in skeletons }
             ?: skeletons.minByOrNull { it.length }

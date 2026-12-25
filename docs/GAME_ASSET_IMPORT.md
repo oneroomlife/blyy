@@ -1275,3 +1275,53 @@ alpha（0.38）才会先乘进颜色。本工程对直通图集调用 `setPremul
 - `Live2dHitHintContractTest`：HTML 浮层、CSS 非拦截/准星样式、JS 的 HitAreas 单一路径、
   禁止合成点、不可用上报、点按触发、开关入口契约；
 - `node --check viewer.js` 语法通过；`assembleDebug` 与全量单测见最终验证。
+
+## 22. 资源加载性能第二轮审计与优化（2026-12-24）
+
+### 22.1 审计出的真实瓶颈
+
+对「列表点击 → 查看器 → PNG/Spine 解码 → 首帧显示」逐段计时与代码走查，发现以下
+高开销路径（此前的交接/预取/占位解决了“空窗”，本轮继续压缩真实等待时间）：
+
+| 位置 | 旧行为 | 影响 |
+|---|---|---|
+| `SpineAtlasAlpha.read` | Spine 小人在纹理上传后再次 `Pixmap(file)` 整页解码 PNG 来扫描可见 alpha | 每张 SD 小人图集多一次数百毫秒解码 |
+| `PremultipliedAlpha` | 4096×2704 图集逐像素读写 DirectByteBuffer（约 1100 万像素），检测路径每采样点分配 `Pair` | 测试机 PMA 阶段约 0.89s，并制造大量短命对象 |
+| `AtlasGutterRepair.extrude` | 每个外扩像素做 8 次逐字节 DirectByteBuffer 访问 | 图集像素搬运慢 |
+| `Spine38/4BlendModeProbe` | 每次打开都重新完整解析 `.skel`，且位于 GL 线程开始加载前 | 重复打开白做一次骨骼解析 |
+| `AssetCard` 缩略图请求 | 为本地 `File` 设置 `diskCacheKey` | 原图已在磁盘，Coil 又复制一份到图片缓存，白占空间与 IO |
+| `GameAssetLibrary.toSpineInfo` | 即使侧车已有骨骼列表，每轮仍 `listFiles` 枚举目录 | 几千个 Spine 目录刷新时多出数千次目录枚举 |
+| `SpineAtlasAlpha` 旋转 region | alpha 扫描对旋转 region 再次转置宽高 | 旋转分区的扫描矩形错位，可见范围不准 |
+
+### 22.2 优化内容
+
+1. **图集像素只解码一次**：`SpineAtlasLoader.Loaded` 新增 `regionAlpha`；在已解码且完成
+   PMA / RGBA 外扩的同一份 `Pixmap` 上调用 `SpineAtlasAlpha.readPage(...)` 顺带产出每个
+   region 的可见信息（外扩仅改 region 外侧 gutter、PMA 仅改 RGB，不影响内部 alpha）。
+   `Spine4SdView` 与 3.8 单骨骼路径直接复用；动态皮肤不需要内容度量时传
+   `includeRegionAlpha = false`，零额外扫描。`SpineAtlasAlpha.read` 保留作离线兜底，
+   顺带修正旋转 region 的 packed 宽高口径。
+2. **零分配检测 + 分块批量 PMA**：
+   - `detectRgba / detectArgb` 改用定长 `FloatArray` 记录比值并用下标排序，删除逐样本
+     lambda 与 `Pair` 装箱；RGBA 路径用大端 `IntBuffer` 一次取整像素。
+   - `premultiplyInPlace / unpremultiplyInPlace` 用 IntBuffer 视图 + 64K 像素（256KB）
+     堆数组分块 bulk get/put，在 `IntArray` 上做位运算再整块写回，避免千万次 JNI 单像素访问。
+   - 测试机实测 `shengnvzhende_4`（4096×2704）PMA 阶段从约 **894ms → 116ms**（单次测量）。
+3. **图集外扩整像素搬运**：`AtlasGutterRepair.extrude` 使用 `IntBuffer` 一次复制 4 字节，
+   不再逐字节读写。
+4. **探测缓存 + 点击时预热**：`Spine38/4BlendModeProbe` 增加按「路径 + mtime + 体积」为键的
+   32 项缓存；`GameAssetPrefetcher` 点击时在 IO 线程先解析动态皮肤同伴层并预热候选骨骼
+   的混合模式探测，GL 线程只需查缓存即可进入图集加载。
+5. **去掉多余磁盘缓存与目录枚举**：
+   - 资源库卡片本地预览、内置头像请求设置 `diskCachePolicy(DISABLED)`，仍保留带版本的内存键；
+   - `toSpineInfo` 优先使用侧车骨骼名，只有侧车缺失时才枚举目录查找 `.skel`。
+
+### 22.3 自动化验证
+
+- `PremultipliedAlphaTest` 新增跨处理块（>65,536 像素）预乘/还原校验，覆盖块边界像素与量化容差；
+- `SpineContentMetricsTest` 新增同页缓冲 alpha 扫描用例，验证普通与旋转 region 的 packed 矩形；
+- 既有 `AtlasGutterRepairTest`、全量单测与 `assembleDebug` 通过；
+- 真机（127.0.0.1:16480 / 1280×720）复测动态皮肤、SD 小人、立绘查看，画面与交互正常。
+- 同机对比 SD 小人 `nuomandi_2`（图集页 4096×704）：`Atlas loaded → 取景采样完成`
+  从旧日志的约 **805ms 降到 150ms**（该区间原本包含第二次整页 PNG 解码 + alpha 扫描）；
+  动态皮肤 `shengnvzhende_4` 的 PMA 阶段由约 **894ms 降到 116ms**。

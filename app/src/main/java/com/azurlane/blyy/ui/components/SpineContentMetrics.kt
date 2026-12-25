@@ -354,6 +354,43 @@ internal object SpineAtlasAlpha {
         return result
     }
 
+    /**
+     * 直接从已经解码的 RGBA 页缓冲扫描 region 的可见范围。
+     *
+     * [SpineAtlasLoader] 在图集上传前已经持有一份完成 PMA/外扩处理的 Pixmap
+     * （外扩只改 region 外部 gutter，不改变内部 alpha；PMA 只改 RGB），因此
+     * 在同一份像素上扫描即可，彻底省掉再次 `Pixmap(file)` 整页 PNG 解码。
+     */
+    fun readPage(
+        pixels: java.nio.ByteBuffer,
+        pageWidth: Int,
+        pageHeight: Int,
+        regions: List<TextureAtlas.TextureAtlasData.Region>
+    ): Map<String, RegionAlpha> {
+        val result = HashMap<String, RegionAlpha>(regions.size)
+        if (pageWidth <= 0 || pageHeight <= 0) {
+            regions.forEach { result[it.name] = RegionAlpha.FULL }
+            return result
+        }
+        val buffer = pixels.duplicate()
+        for (region in regions) {
+            // 与图集外扩/TextureAtlas 一致：90/270 时页上占宽高互换
+            val packedW = if (region.rotate) region.height else region.width
+            val packedH = if (region.rotate) region.width else region.height
+            result[region.name] = scanPageRect(
+                pixels = buffer,
+                pageWidth = pageWidth,
+                pageHeight = pageHeight,
+                left = region.left,
+                top = region.top,
+                rectW = packedW,
+                rectH = packedH,
+                rotated = region.rotate
+            )
+        }
+        return result
+    }
+
     private fun pageFileOf(region: TextureAtlas.AtlasRegion): FileHandle? {
         val data = runCatching { region.texture.textureData }.getOrNull() ?: return null
         return (data as? FileTextureData)?.fileHandle
@@ -368,9 +405,22 @@ internal object SpineAtlasAlpha {
         // rotate=true 时打包尺寸与显示尺寸是转置关系，直接取打包矩形
         val rectW = if (region.rotate) region.packedHeight else region.regionWidth
         val rectH = if (region.rotate) region.packedWidth else region.regionHeight
+        return scanPageRect(
+            pixels, pageWidth, pageHeight, region.regionX, region.regionY, rectW, rectH, region.rotate
+        )
+    }
+
+    private fun scanPageRect(
+        pixels: java.nio.ByteBuffer,
+        pageWidth: Int,
+        pageHeight: Int,
+        left: Int,
+        top: Int,
+        rectW: Int,
+        rectH: Int,
+        rotated: Boolean
+    ): RegionAlpha {
         if (rectW <= 0 || rectH <= 0) return RegionAlpha.FULL
-        val left = region.regionX
-        val top = region.regionY
         val limit = pixels.limit()
 
         val step = max(1, min(rectW, rectH) / SAMPLE_TARGET)
@@ -410,7 +460,7 @@ internal object SpineAtlasAlpha {
             // 整块透明：保留 opacity=0，交由调用方丢弃该部件
             return RegionAlpha(opacity = 0f)
         }
-        if (region.rotate) {
+        if (rotated) {
             // 旋转 90° 打包：sprite 空间是打包空间的转置，子矩形换算需要额外判定朝向，
             // 这里只用占比做权重，不做子矩形收紧（面积信息已经足够判断"是否可见"）。
             return RegionAlpha(opacity = opacity)

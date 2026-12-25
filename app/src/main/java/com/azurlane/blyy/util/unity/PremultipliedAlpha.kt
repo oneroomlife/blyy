@@ -1,6 +1,8 @@
 package com.azurlane.blyy.util.unity
 
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Arrays
 import kotlin.math.max
 
 /**
@@ -30,6 +32,15 @@ internal object PremultipliedAlpha {
     private const val MAX_MEDIAN_RATIO = 0.95f
     private const val SAMPLE_GRID = 512
 
+    /**
+     * 分块处理的像素数（64K 像素 = 256KB IntArray）。
+     *
+     * DirectByteBuffer/IntBuffer 的单像素 get/put 每次都要跨 JNI 边界：4096×2704
+     * 图集约 1100 万像素，逐像素访问会花近 1 秒。改为按块 bulk get 到堆数组、
+     * 在普通 IntArray 上批量变换、再 bulk put 回去，同时只占 256KB 临时内存。
+     */
+    private const val CHUNK_PIXELS = 1 shl 16
+
     data class Detection(
         val premultiplied: Boolean,
         val coloredSamples: Int,
@@ -40,57 +51,80 @@ internal object PremultipliedAlpha {
     /** RGBA8888 字节缓冲（每像素 R,G,B,A）。不改变 position/limit。 */
     fun detectRgba(rgba: ByteBuffer, width: Int, height: Int): Detection {
         if (width <= 0 || height <= 0) return Detection(false, 0, 1f, 0f)
-        val buffer = rgba.duplicate()
-        return detect(width, height) { x, y ->
-            val i = (y * width + x) * 4
-            val r = buffer.get(i).toInt() and 0xFF
-            val g = buffer.get(i + 1).toInt() and 0xFF
-            val b = buffer.get(i + 2).toInt() and 0xFF
-            val a = buffer.get(i + 3).toInt() and 0xFF
-            val rgb = max(r, max(g, b))
-            rgb to a
-        }
-    }
-
-    /** ARGB 像素数组（Alpha 在最高字节）。 */
-    fun detectArgb(pixels: IntArray, width: Int, height: Int): Detection {
-        if (width <= 0 || height <= 0) return Detection(false, 0, 1f, 0f)
-        return detect(width, height) { x, y ->
-            val p = pixels[y * width + x]
-            val rgb = max((p ushr 16) and 0xFF, max((p ushr 8) and 0xFF, p and 0xFF))
-            rgb to ((p ushr 24) and 0xFF)
-        }
-    }
-
-    private inline fun detect(
-        width: Int,
-        height: Int,
-        pixel: (x: Int, y: Int) -> Pair<Int, Int>
-    ): Detection {
-        val step = max(1, max(width, height) / SAMPLE_GRID)
-        val ratios = ArrayList<Float>(4096)
+        val step = sampleStep(width, height)
+        val ratios = FloatArray(sampleCapacity(width, height, step))
+        // 大端视图：[R,G,B,A] → R<<24 | G<<16 | B<<8 | A，一次读取拿到整像素，
+        // 避免旧实现每样本 4 次 DirectByteBuffer 访问 + Pair 装箱分配（大图约十几万次）。
+        val pixels = rgba.duplicate().apply { rewind() }.order(ByteOrder.BIG_ENDIAN).asIntBuffer()
+        var count = 0
         var ok = 0
         var y = 0
         while (y < height) {
             var x = 0
             while (x < width) {
-                val (rgb, a) = pixel(x, y)
-                if (a in MIN_ALPHA..MAX_ALPHA && rgb >= COLORED_THRESHOLD) {
-                    if (rgb <= a + ROUNDING_TOLERANCE) ok++
-                    ratios += rgb.toFloat() / a.toFloat()
+                val p = pixels.get(y * width + x)
+                val a = p and 0xFF
+                if (a in MIN_ALPHA..MAX_ALPHA) {
+                    val rgb = max(
+                        (p ushr 24) and 0xFF,
+                        max((p ushr 16) and 0xFF, (p ushr 8) and 0xFF)
+                    )
+                    if (rgb >= COLORED_THRESHOLD) {
+                        if (rgb <= a + ROUNDING_TOLERANCE) ok++
+                        ratios[count++] = rgb.toFloat() / a
+                    }
                 }
                 x += step
             }
             y += step
         }
-        val n = ratios.size
-        if (n < MIN_SAMPLES) return Detection(false, n, 1f, 0f)
-        ratios.sort()
-        val median = ratios[n / 2]
-        val fraction = ok.toFloat() / n.toFloat()
+        return decide(ratios, count, ok)
+    }
+
+    /** ARGB 像素数组（Alpha 在最高字节）。 */
+    fun detectArgb(pixels: IntArray, width: Int, height: Int): Detection {
+        if (width <= 0 || height <= 0) return Detection(false, 0, 1f, 0f)
+        val step = sampleStep(width, height)
+        val ratios = FloatArray(sampleCapacity(width, height, step))
+        var count = 0
+        var ok = 0
+        var y = 0
+        while (y < height) {
+            var x = 0
+            while (x < width) {
+                val p = pixels[y * width + x]
+                val a = (p ushr 24) and 0xFF
+                if (a in MIN_ALPHA..MAX_ALPHA) {
+                    val rgb = max((p ushr 16) and 0xFF, max((p ushr 8) and 0xFF, p and 0xFF))
+                    if (rgb >= COLORED_THRESHOLD) {
+                        if (rgb <= a + ROUNDING_TOLERANCE) ok++
+                        ratios[count++] = rgb.toFloat() / a
+                    }
+                }
+                x += step
+            }
+            y += step
+        }
+        return decide(ratios, count, ok)
+    }
+
+    private fun sampleStep(width: Int, height: Int): Int =
+        max(1, max(width, height) / SAMPLE_GRID)
+
+    private fun sampleCapacity(width: Int, height: Int, step: Int): Int {
+        val cols = (width + step - 1) / step
+        val rows = (height + step - 1) / step
+        return cols * rows
+    }
+
+    private fun decide(ratios: FloatArray, count: Int, ok: Int): Detection {
+        if (count < MIN_SAMPLES) return Detection(false, count, 1f, 0f)
+        Arrays.sort(ratios, 0, count)
+        val median = ratios[count / 2]
+        val fraction = ok.toFloat() / count.toFloat()
         return Detection(
             premultiplied = fraction >= OK_FRACTION && median <= MAX_MEDIAN_RATIO,
-            coloredSamples = n,
+            coloredSamples = count,
             okFraction = fraction,
             medianRatio = median
         )
@@ -109,17 +143,29 @@ internal object PremultipliedAlpha {
         val total = width.toLong() * height.toLong()
         val capacity = buffer.capacity().toLong()
         if (total * 4L > capacity) throw IllegalArgumentException("RGBA buffer too small")
+        // big-endian int 视图（R<<24|G<<16|B<<8|A）；按块 bulk 拷贝，避免逐像素 JNI 访问
+        val pixels = buffer.apply { rewind() }.order(ByteOrder.BIG_ENDIAN).asIntBuffer()
+        val count = width * height
+        val chunk = IntArray(minOf(CHUNK_PIXELS, count))
         var changed = 0
-        for (p in 0 until (width * height)) {
-            val i = p * 4
-            val a = buffer.get(i + 3).toInt() and 0xFF
-            if (a == 0 || a == 255) continue
-            for (c in 0 until 3) {
-                val v = buffer.get(i + c).toInt() and 0xFF
-                val straight = ((v.toInt() * 255 + a / 2) / a).coerceIn(0, 255)
-                buffer.put(i + c, straight.toByte())
+        var offset = 0
+        while (offset < count) {
+            val n = minOf(chunk.size, count - offset)
+            pixels.position(offset)
+            pixels.get(chunk, 0, n)
+            for (i in 0 until n) {
+                val c = chunk[i]
+                val a = c and 0xFF
+                if (a == 0 || a == 255) continue
+                val r = ((((c ushr 24) and 0xFF) * 255 + a / 2) / a).coerceIn(0, 255)
+                val g = ((((c ushr 16) and 0xFF) * 255 + a / 2) / a).coerceIn(0, 255)
+                val b = ((((c ushr 8) and 0xFF) * 255 + a / 2) / a).coerceIn(0, 255)
+                chunk[i] = (r shl 24) or (g shl 16) or (b shl 8) or a
+                changed++
             }
-            changed++
+            pixels.position(offset)
+            pixels.put(chunk, 0, n)
+            offset += n
         }
         return changed
     }
@@ -134,26 +180,35 @@ internal object PremultipliedAlpha {
         val buffer = rgba.duplicate()
         val total = width.toLong() * height.toLong()
         if (total * 4L > buffer.capacity().toLong()) throw IllegalArgumentException("RGBA buffer too small")
+        val pixels = buffer.apply { rewind() }.order(ByteOrder.BIG_ENDIAN).asIntBuffer()
+        val count = width * height
+        val chunk = IntArray(minOf(CHUNK_PIXELS, count))
         var changed = 0
-        for (p in 0 until (width * height)) {
-            val i = p * 4
-            val a = buffer.get(i + 3).toInt() and 0xFF
-            if (a == 255) continue
-            if (a == 0) {
-                if (buffer.get(i).toInt() != 0 || buffer.get(i + 1).toInt() != 0 ||
-                    buffer.get(i + 2).toInt() != 0
-                ) {
-                    buffer.put(i, 0); buffer.put(i + 1, 0); buffer.put(i + 2, 0)
-                    changed++
+        var offset = 0
+        while (offset < count) {
+            val n = minOf(chunk.size, count - offset)
+            pixels.position(offset)
+            pixels.get(chunk, 0, n)
+            for (i in 0 until n) {
+                val c = chunk[i]
+                val a = c and 0xFF
+                if (a == 255) continue
+                if (a == 0) {
+                    if ((c ushr 8) != 0) {
+                        chunk[i] = 0
+                        changed++
+                    }
+                    continue
                 }
-                continue
+                val r = ((((c ushr 24) and 0xFF) * a + 127) / 255).coerceIn(0, 255)
+                val g = ((((c ushr 16) and 0xFF) * a + 127) / 255).coerceIn(0, 255)
+                val b = ((((c ushr 8) and 0xFF) * a + 127) / 255).coerceIn(0, 255)
+                chunk[i] = (r shl 24) or (g shl 16) or (b shl 8) or a
+                changed++
             }
-            for (c in 0 until 3) {
-                val v = buffer.get(i + c).toInt() and 0xFF
-                val premultiplied = ((v * a + 127) / 255).coerceIn(0, 255)
-                buffer.put(i + c, premultiplied.toByte())
-            }
-            changed++
+            pixels.position(offset)
+            pixels.put(chunk, 0, n)
+            offset += n
         }
         return changed
     }

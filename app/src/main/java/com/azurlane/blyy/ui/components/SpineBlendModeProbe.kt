@@ -16,7 +16,20 @@ import java.io.File
  */
 internal object Spine38BlendModeProbe {
 
-    fun requiresPremultipliedAlpha(skelFile: File): Boolean = runCatching {
+    private val cache = object : LinkedHashMap<String, Boolean>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean =
+            size > 32
+    }
+
+    fun requiresPremultipliedAlpha(skelFile: File): Boolean {
+        val key = "${skelFile.path}#${skelFile.lastModified()}#${skelFile.length()}"
+        synchronized(cache) { cache[key] }?.let { return it }
+        val result = probe(skelFile)
+        synchronized(cache) { cache[key] = result }
+        return result
+    }
+
+    private fun probe(skelFile: File): Boolean = runCatching {
         val loader = object : com.esotericsoftware.spine.attachments.AttachmentLoader {
             override fun newRegionAttachment(
                 skin: com.esotericsoftware.spine.Skin?,
@@ -60,6 +73,11 @@ internal object Spine38BlendModeProbe {
 
 internal object Spine4BlendModeProbe {
 
+    private val cache = object : LinkedHashMap<String, Boolean>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean =
+            size > 32
+    }
+
     private val stubLoader = object : spine4.com.esotericsoftware.spine.attachments.AttachmentLoader {
         override fun newRegionAttachment(
             skin: spine4.com.esotericsoftware.spine.Skin?,
@@ -102,7 +120,15 @@ internal object Spine4BlendModeProbe {
         ) = spine4.com.esotericsoftware.spine.attachments.PointAttachment(name)
     }
 
-    fun requiresPremultipliedAlpha(skelFile: File): Boolean = runCatching {
+    fun requiresPremultipliedAlpha(skelFile: File): Boolean {
+        val key = "${skelFile.path}#${skelFile.lastModified()}#${skelFile.length()}"
+        synchronized(cache) { cache[key] }?.let { return it }
+        val result = probe(skelFile)
+        synchronized(cache) { cache[key] = result }
+        return result
+    }
+
+    private fun probe(skelFile: File): Boolean = runCatching {
         val data = spine4.com.esotericsoftware.spine.SkeletonBinary(stubLoader)
             .readSkeletonData(skelFile.inputStream())
         data.slots.any {

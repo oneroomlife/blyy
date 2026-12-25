@@ -6,6 +6,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
 
 /**
  * [SpineContentMetrics] 纯几何逻辑单测。
@@ -103,5 +104,36 @@ class SpineContentMetricsTest {
     fun `hit test - point in triangle`() {
         assertTrue(SpineHitTest.pointInTriangle(1f, 1f, 0f, 0f, 4f, 0f, 0f, 4f))
         assertFalse(SpineHitTest.pointInTriangle(3f, 3f, 0f, 0f, 4f, 0f, 0f, 4f))
+    }
+
+    @Test
+    fun `图集加载器同页 alpha 扫描正确处理普通与旋转 region`() {
+        val page = 8
+        val pixels = ByteBuffer.allocate(page * page * 4)
+        fun setAlpha(x: Int, y: Int, alpha: Int) {
+            pixels.put((y * page + x) * 4 + 3, alpha.toByte())
+        }
+        // 普通 region：4x4 中左半 2 列不透明 → opacity = 0.5
+        for (y in 0 until 4) for (x in 0 until 2) setAlpha(x, y, 255)
+        // 旋转 region（raw width=8,height=4 → 页上占 4x8）：左半 2 列不透明 → 0.5
+        for (y in 0 until 8) for (x in 4 until 6) setAlpha(x, y, 255)
+
+        val normal = com.badlogic.gdx.graphics.g2d.TextureAtlas.TextureAtlasData.Region().apply {
+            name = "normal"
+            left = 0; top = 0; width = 4; height = 4; rotate = false
+        }
+        val rotated = com.badlogic.gdx.graphics.g2d.TextureAtlas.TextureAtlasData.Region().apply {
+            name = "rotated"
+            left = 4; top = 0; width = 8; height = 4; rotate = true
+        }
+        val result = SpineAtlasAlpha.readPage(
+            pixels = pixels,
+            pageWidth = page,
+            pageHeight = page,
+            regions = listOf(normal, rotated)
+        )
+        assertEquals(0.5f, result.getValue("normal").opacity, 0.001f)
+        assertEquals(0.5f, result.getValue("rotated").opacity, 0.001f)
+        assertTrue("旋转 region 不做子矩形收紧", result.getValue("rotated").hasUsableSubRect)
     }
 }
