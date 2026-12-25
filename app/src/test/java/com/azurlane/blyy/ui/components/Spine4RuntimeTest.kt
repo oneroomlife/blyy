@@ -34,6 +34,17 @@ class Spine4RuntimeTest {
         "../../.work_tmp/spine4probe/dev43.skel"
     )
 
+    /**
+     * 2026-12-24 用户反馈的新版资源：整包只有 `skin2/`、没有 default，
+     * 且 `nuomandi_2.skel` 为 4.3.23。它同时验证导入包本身完好，
+     * 早期“打不开”的其中一层原因是应用猜错了入口文件名（找 nuomandi.skel）。
+     */
+    private val nuomandi = skeleton(
+        "../resource/sd/SD/nuomandi/skin2/nuomandi_2.skel",
+        "resource/sd/SD/nuomandi/skin2/nuomandi_2.skel",
+        "../../resource/sd/SD/nuomandi/skin2/nuomandi_2.skel"
+    )
+
     /** 4.3.5 的 AttachmentLoader（Region/Mesh 需要 Sequence，不能传 null） */
     private fun spine4Loader(): spine4.com.esotericsoftware.spine.attachments.AttachmentLoader =
         object : spine4.com.esotericsoftware.spine.attachments.AttachmentLoader {
@@ -143,5 +154,24 @@ class Spine4RuntimeTest {
             ).readSkeletonData(com.badlogic.gdx.files.FileHandle(file))
         }
         assertTrue("3.8 运行时不该能读 4.3 数据：${failed.getOrNull()}", failed.isFailure)
+    }
+
+    @Test
+    fun `nuomandi 新版 skin2 资源可被 4_3 运行时完整解析`() {
+        val file = nuomandi ?: run { assumeTrue("缺少 nuomandi 真机资源夹具，跳过", false); return }
+        val data = spine4.com.esotericsoftware.spine.SkeletonBinary(spine4Loader())
+            .readSkeletonData(file.inputStream())
+        assertEquals("4.3.23", data.version)
+        assertEquals(136, data.bones.size)
+        assertEquals(85, data.slots.size)
+        assertEquals(21, data.animations.size)
+        assertTrue("应包含 stand 待机动画", data.findAnimation("stand") != null)
+        assertTrue(
+            "skin2 骨骼应包含 TAI 网格附件",
+            data.defaultSkin.attachments.any {
+                it.placeholder == "TAI" &&
+                    it.attachment is spine4.com.esotericsoftware.spine.attachments.MeshAttachment
+            }
+        )
     }
 }

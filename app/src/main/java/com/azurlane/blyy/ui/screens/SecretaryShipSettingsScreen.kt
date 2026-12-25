@@ -467,7 +467,13 @@ private fun SdSkinSelector(
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.Xs),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.Xs)
             ) {
-                val currentSkin = selectedSkin.ifEmpty { "default" }
+                // 实际生效皮肤与 SDResource.defaultSkin 保持同一规则：
+                // 有 default 用 default，没有（新版只有 skin2 等）用列表第一项。
+                // 旧逻辑把空白选择硬编码成 default，导致 nuomandi 这类资源明明
+                // 已渲染 skin2，却没有一个皮肤 chip 处于选中状态。
+                val currentSkin = selectedSkin.takeIf { it.isNotBlank() && it in skins }
+                    ?: skins.firstOrNull { it == "default" }
+                    ?: skins.firstOrNull().orEmpty()
                 skins.forEach { skin ->
                     BlyyChip(
                         label = skinDisplayName(skin),

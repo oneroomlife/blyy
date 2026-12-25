@@ -136,4 +136,58 @@ class SpineContentMetricsTest {
         assertEquals(0.5f, result.getValue("rotated").opacity, 0.001f)
         assertTrue("旋转 region 不做子矩形收紧", result.getValue("rotated").hasUsableSubRect)
     }
+
+    @Test
+    fun `图集 270 度旋转按真实占位矩形扫描而不是按 rotate 布尔值`() {
+        // libgdx 解析 rotate:270 后 rotate=false、degrees=270；页面占位应为 4x8，
+        // 而不是未旋转声明的 8x4。若仍按 8x4 扫，opacity 会从 0.5 错成 0.25。
+        val pageW = 12
+        val pageH = 8
+        val pixels = ByteBuffer.allocate(pageW * pageH * 4)
+        for (y in 0 until 8) for (x in 4 until 6) {
+            pixels.put((y * pageW + x) * 4 + 3, 255.toByte())
+        }
+        val region = com.badlogic.gdx.graphics.g2d.TextureAtlas.TextureAtlasData.Region().apply {
+            name = "mesh270"
+            left = 4; top = 0; width = 8; height = 4
+            degrees = 270; rotate = false
+        }
+        val result = SpineAtlasAlpha.readPage(pixels, pageW, pageH, listOf(region))
+        assertEquals(0.5f, result.getValue("mesh270").opacity, 0.001f)
+        // 旋转 region 只保留 opacity，不把错位的页面矩形当成收紧后的 UV。
+        assertEquals(0f, result.getValue("mesh270").u0, 0f)
+        assertEquals(1f, result.getValue("mesh270").u1, 1f)
+        assertEquals(0f, result.getValue("mesh270").v0, 0f)
+        assertEquals(1f, result.getValue("mesh270").v1, 1f)
+    }
+
+    @Test
+    fun `图集 180 度区域不交换占位轴且不输出错向子矩形`() {
+        val page = 8
+        val pixels = ByteBuffer.allocate(page * page * 4)
+        for (y in 1 until 5) for (x in 1 until 5) {
+            pixels.put((y * page + x) * 4 + 3, 255.toByte())
+        }
+        val region = com.badlogic.gdx.graphics.g2d.TextureAtlas.TextureAtlasData.Region().apply {
+            name = "mesh180"
+            left = 1; top = 1; width = 4; height = 4
+            degrees = 180; rotate = false
+        }
+        val result = SpineAtlasAlpha.readPage(pixels, page, page, listOf(region))
+        assertEquals(1f, result.getValue("mesh180").opacity, 0.001f)
+        assertEquals(0f, result.getValue("mesh180").u0, 0f)
+        assertEquals(1f, result.getValue("mesh180").u1, 1f)
+    }
+
+    @Test
+    fun `图集旋转角度统一按 degrees 解析并兼容旧 rotate 布尔值`() {
+        assertEquals(90, atlasRotationDegrees(0, true))
+        assertEquals(90, atlasRotationDegrees(90, true))
+        assertEquals(180, atlasRotationDegrees(180, false))
+        assertEquals(270, atlasRotationDegrees(270, false))
+        assertEquals(4, atlasPackedWidth(width = 8, height = 4, degrees = 270, legacyRotate = false))
+        assertEquals(8, atlasPackedHeight(width = 8, height = 4, degrees = 270, legacyRotate = false))
+        assertEquals(8, atlasPackedWidth(width = 8, height = 4, degrees = 180, legacyRotate = false))
+        assertEquals(4, atlasPackedHeight(width = 8, height = 4, degrees = 180, legacyRotate = false))
+    }
 }

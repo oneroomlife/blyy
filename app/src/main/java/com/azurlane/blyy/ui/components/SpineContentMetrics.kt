@@ -340,11 +340,11 @@ internal object SpineAtlasAlpha {
                     continue
                 }
                 val pixels = runCatching { pixmap.pixels.duplicate() }.getOrNull()
-                group.forEach { region ->
-                    result[region.name] = if (pixels == null) {
-                        RegionAlpha.FULL
-                    } else {
-                        scanRegion(pixels, pageWidth, pageHeight, region)
+                if (pixels == null) {
+                    group.forEach { result[it.name] = RegionAlpha.FULL }
+                } else {
+                    group.forEach { region ->
+                        result[region.name] = scanRegion(pixels, pageWidth, pageHeight, region)
                     }
                 }
             } finally {
@@ -374,10 +374,11 @@ internal object SpineAtlasAlpha {
         }
         val buffer = pixels.duplicate()
         for (region in regions) {
-            // 与图集外扩/TextureAtlas 一致：90/270 时页上占宽高互换
-            val packedW = if (region.rotate) region.height else region.width
-            val packedH = if (region.rotate) region.width else region.height
-            result[region.name] = scanPageRect(
+            // 与图集外扩/TextureAtlas 一致：只有 90/270 时页上占宽高互换。
+            // 新图集含 rotate:180，它不换轴；只看 rotate 布尔值会把 270 扫错。
+            val packedW = atlasPackedWidth(region.width, region.height, region.degrees, region.rotate)
+            val packedH = atlasPackedHeight(region.width, region.height, region.degrees, region.rotate)
+            result[region.name] = scanRect(
                 pixels = buffer,
                 pageWidth = pageWidth,
                 pageHeight = pageHeight,
@@ -385,7 +386,7 @@ internal object SpineAtlasAlpha {
                 top = region.top,
                 rectW = packedW,
                 rectH = packedH,
-                rotated = region.rotate
+                degrees = atlasRotationDegrees(region.degrees, region.rotate)
             )
         }
         return result
@@ -402,15 +403,30 @@ internal object SpineAtlasAlpha {
         pageHeight: Int,
         region: TextureAtlas.AtlasRegion
     ): RegionAlpha {
-        // rotate=true 时打包尺寸与显示尺寸是转置关系，直接取打包矩形
-        val rectW = if (region.rotate) region.packedHeight else region.regionWidth
-        val rectH = if (region.rotate) region.packedWidth else region.regionHeight
-        return scanPageRect(
-            pixels, pageWidth, pageHeight, region.regionX, region.regionY, rectW, rectH, region.rotate
+        // AtlasRegion.packedWidth/Height 是 libgdx 按旧 rotate 布尔值构造出的原始
+        // 纹理尺寸（270° 时没有换轴），这里按真实 degrees 换算到页面占位。
+        val degrees = atlasRotationDegrees(region.degrees, region.rotate)
+        val rectW = if (degrees == 270) region.packedHeight else region.packedWidth
+        val rectH = if (degrees == 270) region.packedWidth else region.packedHeight
+        return scanRect(
+            pixels = pixels,
+            pageWidth = pageWidth,
+            pageHeight = pageHeight,
+            left = region.regionX,
+            top = region.regionY,
+            rectW = rectW,
+            rectH = rectH,
+            degrees = degrees
         )
     }
 
-    private fun scanPageRect(
+    /**
+     * 统计页面上一块 region 的 alpha 覆盖。
+     *
+     * 只给未旋转的 region 收紧 u 范围：旋转后的纹理坐标轴与页面轴不再同向，
+     * 仅凭页面矩形无法安全推导 (u0,u1,v0,v1)，于是返回全量 UV 仅保留 opacity。
+     */
+    private fun scanRect(
         pixels: java.nio.ByteBuffer,
         pageWidth: Int,
         pageHeight: Int,
@@ -418,7 +434,7 @@ internal object SpineAtlasAlpha {
         top: Int,
         rectW: Int,
         rectH: Int,
-        rotated: Boolean
+        degrees: Int
     ): RegionAlpha {
         if (rectW <= 0 || rectH <= 0) return RegionAlpha.FULL
         val limit = pixels.limit()
@@ -460,9 +476,8 @@ internal object SpineAtlasAlpha {
             // 整块透明：保留 opacity=0，交由调用方丢弃该部件
             return RegionAlpha(opacity = 0f)
         }
-        if (rotated) {
-            // 旋转 90° 打包：sprite 空间是打包空间的转置，子矩形换算需要额外判定朝向，
-            // 这里只用占比做权重，不做子矩形收紧（面积信息已经足够判断"是否可见"）。
+        if (degrees != 0) {
+            // 任意旋转（90/180/270）都不做子矩形收紧，避免坐标轴/方向换算错位。
             return RegionAlpha(opacity = opacity)
         }
         // 打包像素 → sprite 空间比例。外扩 0.5% 避免裁掉边缘。

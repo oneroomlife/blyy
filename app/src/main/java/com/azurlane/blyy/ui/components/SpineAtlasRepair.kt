@@ -10,6 +10,26 @@ import java.nio.ByteBuffer
 import java.util.BitSet
 
 /**
+ * 图集 region 的实际旋转角（顺时针 0/90/180/270）。
+ *
+ * libgdx 的 `rotate:Boolean` 只为兼容老 atlas：解析 `rotate:90` 时它为 true，
+ * 而 `rotate:180/270` 时它为 **false**，真实角度保存在 `degrees`。
+ * 只用 `rotate` 判断会把 270°（占位宽高互换）当成未旋转，外扩和 alpha 扫描
+ * 都会扫错矩形；单元测试里手工构造的 Region 可能只设 rotate，故保留兜底。
+ */
+internal fun atlasRotationDegrees(degrees: Int, legacyRotate: Boolean): Int {
+    val normalized = ((degrees % 360) + 360) % 360
+    return if (normalized == 0 && legacyRotate) 90 else normalized
+}
+
+/** 旋转 90/270 时，在页面上占用的矩形宽高互换；180 不交换。 */
+internal fun atlasPackedWidth(width: Int, height: Int, degrees: Int, legacyRotate: Boolean): Int =
+    if (atlasRotationDegrees(degrees, legacyRotate) % 180 != 0) height else width
+
+internal fun atlasPackedHeight(width: Int, height: Int, degrees: Int, legacyRotate: Boolean): Int =
+    if (atlasRotationDegrees(degrees, legacyRotate) % 180 != 0) width else height
+
+/**
  * 图集 gutter 的 **RGBA 外扩**（运行时兜底修复）。
  *
  * 为什么只做 RGB 颜色扩散仍然会看到「透明接缝」：
@@ -175,8 +195,8 @@ internal object SpineAtlasLoader {
         val pageCount: Int,
         val regionCount: Int,
         val extrudedPixels: Int,
-        /** 纹理 → 页 PNG 的映射。纹理由修复后的 Pixmap 上传，不再持有 FileTextureData，
-         *  但内容度量 / 命中测试仍需要从盘上的原 PNG 扫描每个 region 的不透明范围。 */
+        /** 纹理 → 页 PNG 的映射。纹理由修复后的 Pixmap 上传，不再持有 FileTextureData；
+         *  保留映射供兼容的离线扫描入口 / 调试使用，正常加载直接用 [regionAlpha]。 */
         val pageFiles: Map<Texture, FileHandle>,
         /**
          * 在本轮已解码/外扩的 Pixmap 上顺带算出的 region 可见范围。
@@ -259,9 +279,10 @@ internal object SpineAtlasLoader {
                     val pageRegions = data.regions.filter { it.page === page }
                     val rects = pageRegions
                         .map { r ->
-                            // 90/270° 旋转后，图集里占用的矩形宽高互换（与 TextureAtlas.load 一致）
-                            val packedW = if (r.rotate) r.height else r.width
-                            val packedH = if (r.rotate) r.width else r.height
+                            // 90/270° 显式旋转后页上占位宽高互换；180° 只翻转像素不换轴。
+                            // 不能只看 libgdx 的 r.rotate（它仅在 90° 为 true）。
+                            val packedW = atlasPackedWidth(r.width, r.height, r.degrees, r.rotate)
+                            val packedH = atlasPackedHeight(r.width, r.height, r.degrees, r.rotate)
                             AtlasGutterRepair.Rect(r.left, r.top, packedW, packedH)
                         }
                     regionCount += rects.size

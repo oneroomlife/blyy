@@ -222,6 +222,8 @@ private class Spine4GlView(context: Context) : GLSurfaceView(context), GLSurface
     private var idleAnimation: String? = null
     private var actionAnimations: List<String> = emptyList()
     private var dragAnimations: List<String> = emptyList()
+    /** 最近一层加载失败的原因（只用于诊断；成功加载时清空） */
+    private var lastLayerFailure: String? = null
 
     /** 多图层共用一个 SkeletonRenderer（它无状态，只按 skeleton 出顶点） */
     private var sharedRenderer: SkeletonRenderer? = null
@@ -423,6 +425,7 @@ private class Spine4GlView(context: Context) : GLSurfaceView(context), GLSurface
             var primaryData: SkeletonData? = null
             var primaryIdle: String? = null
             var actionSource: LayerRuntime? = null
+            lastLayerFailure = null
             for (candidate in order) {
                 val runtime = loadLayer(candidate.dirPath, candidate.assetName, isSdCharacter) ?: continue
                 newLayers += runtime
@@ -435,7 +438,12 @@ private class Spine4GlView(context: Context) : GLSurfaceView(context), GLSurface
                     actionSource = runtime
                 }
             }
-            if (newLayers.isEmpty()) throw IllegalStateException("没有任何可用骨骼：$assetName")
+            if (newLayers.isEmpty()) {
+                throw IllegalStateException(
+                    "没有任何可用骨骼：$assetName" +
+                        (lastLayerFailure?.let { "（$it）" } ?: "")
+                )
+            }
 
             val data = primaryData ?: newLayers.first().data
             val newIdle = primaryIdle ?: newLayers.first().idle
@@ -542,9 +550,15 @@ private class Spine4GlView(context: Context) : GLSurfaceView(context), GLSurface
         layerName: String,
         loadContentMetrics: Boolean
     ): LayerRuntime? {
-        val atlasFile = resolveAtlasFileOrNull(dirPath, layerName) ?: return null
+        val atlasFile = resolveAtlasFileOrNull(dirPath, layerName) ?: run {
+            lastLayerFailure = "$layerName: 图集文件缺失"
+            return null
+        }
         val skelFile = File(dirPath, "$layerName.skel")
-        if (!skelFile.isFile) return null
+        if (!skelFile.isFile) {
+            lastLayerFailure = "$layerName: 骨骼文件缺失"
+            return null
+        }
         // 与 3.8 运行时共用加载入口：旧版直通 alpha 图集在 GPU 上传前做 RGBA 分区外扩，
         // 修复透明接缝；同时按图集 pma 声明决定混合，不再硬编码直通。
         // Screen/Additive/Multiply 槽要求 PMA 纹理语义；先只读骨骼 slot.blendMode 探测，
@@ -578,7 +592,8 @@ private class Spine4GlView(context: Context) : GLSurfaceView(context), GLSurface
             )
         } catch (t: Throwable) {
             runCatching { atlas.dispose() }
-            Log.w(TAG4, "图层 $layerName 加载失败（跳过）：${t.message}")
+            lastLayerFailure = "$layerName: ${t.javaClass.simpleName}: ${t.message}"
+            Log.w(TAG4, "图层 $layerName 加载失败（跳过）：${t.message}", t)
             return null
         }
     }

@@ -12,11 +12,14 @@ import java.io.File
  * @param dirPath 资源目录绝对路径（如 /sdcard/Download/BLYY/blhx_sd/boge/default）
  * @param assetName 三件套主名（如 boge 或 boge_g），.skel 文件名为 $assetName.skel
  * @param skins 该舰娘可用的皮肤名列表（如 ["default", "gai", "skin2"]）
+ * @param resourceDirPath 舰娘资源根目录（`<...>/blhx_sd/boge`），用于在各皮肤目录间切换。
+ *   旧调用只传前三个参数时仍默认等于 [dirPath]。
  */
 data class SdAssetInfo(
     val dirPath: String,
     val assetName: String,
-    val skins: List<String> = emptyList()
+    val skins: List<String> = emptyList(),
+    val resourceDirPath: String = dirPath
 )
 
 /**
@@ -248,19 +251,21 @@ object LocalSdResolver {
         if (skinName.isNullOrBlank() || skinName == "default") return base
         if (base.skins.isEmpty() || skinName !in base.skins) return base
 
-        val shipDir = File(base.dirPath).parentFile ?: return base
-        // 新结构：皮肤在子目录中
-        val skinDir = File(shipDir, skinName)
-        val skinSkel = skinDir.listFiles()?.firstOrNull { it.name.endsWith(SKEL_EXT) }
-        if (skinSkel != null) {
+        // 从资源根目录重新扫描，不根据 default 是否存在猜层级：
+        // 只有 skin2/skin3/doa 等非默认目录的新旧资源包都能命中。
+        val layout = SdResourceLayoutScanner.scan(File(base.resourceDirPath))
+        val scanned = layout?.skins?.firstOrNull { it.name.equals(skinName, ignoreCase = true) }
+        if (scanned != null) {
             return SdAssetInfo(
-                dirPath = skinDir.absolutePath,
-                assetName = skinSkel.nameWithoutExtension,
-                skins = base.skins
+                dirPath = scanned.dir.absolutePath,
+                assetName = scanned.assetName,
+                skins = base.skins,
+                resourceDirPath = base.resourceDirPath
             )
         }
 
-        // 旧结构：皮肤文件平铺，按文件名后缀查找
+        // 平铺结构：皮肤文件都在资源根目录，按文件名后缀查找。
+        // 若请求的皮肤本身就是当前默认皮肤，下面也会命中同一文件并返回等价结果。
         val suffix = skinNameToFileSuffix(skinName) ?: return base
         val skinAssetName = base.assetName + suffix
         val skelFile = File(base.dirPath, "$skinAssetName$SKEL_EXT")
@@ -323,27 +328,16 @@ object LocalSdResolver {
     /** 构建资源信息（含皮肤列表） */
     private fun buildAssetInfo(rootDir: File, assetName: String): SdAssetInfo {
         val shipDir = File(rootDir, assetName)
-        val skins = skinIndex?.get(assetName) ?: scanSkins(shipDir, assetName)
-        // 确定 dirPath 和 assetName：优先用 default 皮肤子目录（新结构），
-        // 回退到舰娘目录平铺（旧结构）
-        val defaultSkinDir = File(shipDir, "default")
-        return if (defaultSkinDir.exists() && defaultSkinDir.isDirectory) {
-            // 新结构：<ship>/default/<files>
-            val skelFile = defaultSkinDir.listFiles()?.firstOrNull { it.name.endsWith(SKEL_EXT) }
-            if (skelFile != null) {
-                SdAssetInfo(
-                    dirPath = defaultSkinDir.absolutePath,
-                    assetName = skelFile.nameWithoutExtension,
-                    skins = skins
-                )
-            } else {
-                // default 子目录存在但无 .skel，回退到平铺
-                SdAssetInfo(shipDir.absolutePath, assetName, skins)
-            }
-        } else {
-            // 旧结构：<ship>/<files> 平铺
-            SdAssetInfo(shipDir.absolutePath, assetName, skins)
-        }
+        val layout = SdResourceLayoutScanner.scan(shipDir, assetName)
+            ?: return SdAssetInfo(shipDir.absolutePath, assetName, skinIndex?.get(assetName) ?: listOf("default"))
+        // dirPath / assetName 始终取实际入口：优先 default，缺失时取第一个可用皮肤
+        // （例如 nuomandi 只有 skin2/nuomandi_2.skel），不再返回不含三件套的资源根目录。
+        return SdAssetInfo(
+            dirPath = layout.primary.dir.absolutePath,
+            assetName = layout.primary.assetName,
+            skins = layout.skins.map { it.name },
+            resourceDirPath = shipDir.absolutePath
+        )
     }
 
     /**
@@ -355,35 +349,12 @@ object LocalSdResolver {
      */
     private fun scanSkins(shipDir: File, assetName: String): List<String> {
         if (!shipDir.exists() || !shipDir.isDirectory) return listOf("default")
-
-        val files = shipDir.listFiles() ?: return listOf("default")
-
-        // 检测新结构：有子目录且子目录中含 .skel 文件
-        val skinDirs = files.filter { it.isDirectory && hasSkelInDir(it) }
-        if (skinDirs.isNotEmpty()) {
-            return skinDirs.map { it.name }.distinct().sorted().ifEmpty { listOf("default") }
-        }
-
-        // 旧结构：扫描 .skel 文件，按文件名后缀分类
-        val skelFiles = files.filter { it.name.endsWith(SKEL_EXT) }
-        if (skelFiles.isEmpty()) return listOf("default")
-
-        val skins = skelFiles.map { skelFile ->
-            val name = skelFile.nameWithoutExtension // boge / boge_g / z23_2
-            // 大小写不敏感去除主名前缀（处理 Z19.skel 在 z19/ 目录的情况）
-            val suffix = if (name.startsWith(assetName, ignoreCase = true)) {
-                name.substring(assetName.length).removePrefix("_")
-            } else name
-            if (suffix.isEmpty()) "default" else when (suffix.lowercase()) {
-                "g" -> "gai"
-                "h" -> "huan"
-                "hx" -> "huangxiang"
-                "doa" -> "doa"
-                "y" -> "teyao"
-                else -> if (suffix.all { it.isDigit() }) "skin$suffix" else "default"
-            }
-        }.distinct().sorted()
-        return skins.ifEmpty { listOf("default") }
+        // 与 SDResourceManager 共用同一套目录扫描规则，避免两处对
+        // “无 default 目录的新版布局”得出不同的皮肤列表/入口路径。
+        return SdResourceLayoutScanner.scan(shipDir, assetName)
+            ?.skins?.map { it.name }
+            ?.ifEmpty { listOf("default") }
+            ?: listOf("default")
     }
 
     /** 懒加载构建资源索引（线程安全双重检查锁） */

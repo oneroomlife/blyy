@@ -1325,3 +1325,72 @@ alpha（0.38）才会先乘进颜色。本工程对直通图集调用 `setPremul
 - 同机对比 SD 小人 `nuomandi_2`（图集页 4096×704）：`Atlas loaded → 取景采样完成`
   从旧日志的约 **805ms 降到 150ms**（该区间原本包含第二次整页 PNG 解码 + alpha 扫描）；
   动态皮肤 `shengnvzhende_4` 的 PMA 阶段由约 **894ms 降到 116ms**。
+
+## 23. 新版只有 `skin2/` 的 SD 无法加载 / 无缩略图 / 皮肤未选中（2026-12-24）
+
+### 23.1 目标资源的真实结构
+
+`resource/sd/SD/nuomandi/` 是完整可用的 Spine 4.3.23 导出包：
+
+| 项 | 实测 |
+|---|---|
+| 目录 | **只有 `skin2/`，没有 `default/`** |
+| 三件套 | `nuomandi_2.skel` / `nuomandi_2.atlas` / `nuomandi_2.png` |
+| 骨骼 | 136 bones、85 slots、1 个 default skin、21 条动画（含 `stand`） |
+| 图集 | 1 页 4096×704、126 regions；126 个附件路径全部能在 atlas 找到 |
+| 旋转 | 89 个 0°、36 个 90°、1 个 180°（`TAI` 为 MeshAttachment） |
+
+用重定位的 `spine4-libgdx-4.3.5` 对真实 `.skel` 完整解析成功，说明不是数据损坏，
+也不是“4.3 运行时读不了 4.3.23”。问题出在应用的资源发现与入口拼接。
+
+### 23.2 根因：两条解析链各自猜 `default`
+
+1. `LocalSdResolver.buildAssetInfo` 只在 `<资源>/default/` 存在时取子目录骨骼，
+   否则把资源根目录与**目录名**当入口。对只有 `skin2/` 的包得到
+   `dirPath=…/nuomandi`、`assetName=nuomandi`，实际却应加载
+   `…/nuomandi/skin2/nuomandi_2.skel`。视图找不到文件，悬浮窗只剩透明/空白。
+2. `SDResourceManager.resolveByShipName` 又把上述 `SdAssetInfo` 反推成
+   `id=dirPath.parent.name`、`皮肤目录=dirPath.parent/skinName`。非 default 入口的
+   `parent` 是资源容器目录，会拼出错误的资源 ID 和 `…/skin2` 皮肤目录；平铺旧包
+   同样会得到父目录名而不是真实资源 ID。因此未 pin 的舰名路径比 pin 路径更早失效。
+3. `SDResourceManager.findPreviewPng` 只搜 `default/` 或资源根目录。仅含 `skin2/`
+   的资源因而永远拿不到缩略图，资源库卡片显示“无预览”。
+4. 皮肤选择器把空选择硬编码显示为 `default`；资源没有 `default` 时实际播放的是
+   `skin2`，界面却没有任何皮肤标签处于选中态，看起来像“没有加载皮肤”。
+5. 图集 `rotate:180/270` 在 libgdx 中 `rotate` 布尔值是 `false`，真实角度在
+   `degrees`。旧外扩/alpha 扫描只判断布尔值，270° 区域会按未换轴的矩形处理；
+   新版图集中 180° 区域只应保留 opacity，不能输出方向不确定的收紧 UV。
+
+### 23.3 本轮修复
+
+- 新增纯 Kotlin `util/SdResourceLayout.kt`，成为 `LocalSdResolver` 与
+  `SDResourceManager` 共用的唯一布局扫描口径：
+  - 分目录布局优先 `default/`，没有时取按名排序的第一个真实皮肤目录；
+  - `dir + assetName` 始终成对来自实际含 `.skel` 的目录；
+  - 平铺旧布局按 `_g/_h/_hx/_doa/_y/_R/_L/数字` 后缀识别皮肤，缺失 default
+    时同样取第一个真实非默认骨骼；
+  - 缩略图从 primary 皮肤目录取同名图集页，没有再回退其它皮肤图片。
+- `SdAssetInfo` 增加向后兼容的 `resourceDirPath`（默认等于 `dirPath`），
+  `LocalSdResolver.resolve(…, skinName)` 从真实根目录扫描皮肤，不再根据 default 猜层级。
+- `SDResourceManager.resolveByShipName` 直接在统一索引的本地舰娘资源上跑
+  `ShipNameMatcher`（含别名、变体与拼写容错），不再做有损的 `SdAssetInfo → SDResource`
+  路径反推；“诺曼底”无 pin 时匹配 `nuomandi`，入口为 `skin2/nuomandi_2`。
+- 游戏导入的平铺资源也复用同一后缀分类器，骨骼按名称排序，消除目录枚举顺序漂移。
+- 设置页皮肤选中态与 `SDResource.defaultSkin` 对齐：存在 default 选 default，
+  否则高亮第一个实际可用皮肤。
+- 图集旋转统一按 `degrees` 解析（兼容旧 `rotate` 布尔值）：90/270 才交换页面占位宽高，
+  180 不交换；旋转 region 的 alpha 扫描只输出 opacity，不产出错向 UV。
+- Spine4 图层加载失败时保留具体原因（哪一层、异常类型与消息），全失败时写入
+  `没有任何可用骨骼：…（原因）`，避免只看到无信息的黑屏日志。
+
+### 23.4 自动化验证
+
+- `SdResourceLayoutScannerTest`（8）：真实 `nuomandi` 夹具的 skin2 入口/骨骼名/缩略图，
+  以及有 default、多非默认子目录、平铺旧包、平铺仅非默认皮肤、空目录、
+  “诺曼底 → nuomandi”匹配。
+- `Spine4RuntimeTest`：真实 `nuomandi_2.skel` 由 4.3.5 解析出版本/骨骼/slot/动画/TAI 网格。
+- `SpineContentMetricsTest`（13）：新增 270° 占位矩形、180° 不换轴、`degrees/rotate` 兼容用例。
+- 全量 `:app:testDebugUnitTest`：**78 个测试类 / 598 个用例，0 failure / 0 error**
+  （9 个跳过均为本机不存在的历史外部夹具）。
+- `:app:assembleDebug` 成功产出 `app-debug.apk`。本轮验证期间无在线模拟器，因此
+  未做最终真机截图复测；已有前轮同机 4.3.23 查看器截图作为渲染链路参考。

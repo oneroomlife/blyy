@@ -110,41 +110,46 @@ object SDResourceManager {
     }
 
     /**
-     * 按舰名解析资源（向后兼容，委托 [LocalSdResolver]）。
+     * 按舰名解析资源（向后兼容）。
      *
-     * 当用户未设置自定义资源 ID 时，使用此方法通过舰名匹配。
+     * 直接在统一索引上匹配本地舰娘资源，不再把 [LocalSdResolver] 的
+     * [SdAssetInfo] 反推成目录层级：旧转换用 `dirPath.parent.name` 猜资源 ID、
+     * 用 `parent/skinName` 猜皮肤目录，只有 `default/` 的标准布局才成立；
+     * 面对只有 `skin2/` 的新版包或平铺旧包会拼出不存在的路径。
      *
-     * @return 匹配的 [SDResource]（从 [SdAssetInfo] 转换），无匹配返回 null
+     * @return 完整资源（由调用方按 [SDResource.getSkin] 选皮肤），无匹配返回游戏导入回退
      */
     fun resolveByShipName(context: Context, shipName: String, skinName: String? = null): SDResource? {
         if (shipName.isBlank()) return null
-        val assetInfo = LocalSdResolver.resolve(context, shipName, skinName)
-            ?: return resolveImportedByShipName(context, shipName)
-        // 注意：assetInfo 非空时继续走下面的本地库转换
-        // 从 SdAssetInfo 构建 SDResource（舰名匹配模式）
-        val dir = File(assetInfo.dirPath)
-        val resourceId = dir.parentFile?.name ?: dir.name
-        val skins = assetInfo.skins.map { skin ->
-            val skinDir = if (skin == "default") dir else File(dir.parentFile, skin)
-            val skinSkel = skinDir.listFiles()?.firstOrNull { isSkelFile(it.name) }
-            SDSkin(
-                name = skin,
-                displayName = skinDisplayName(skin),
-                dirPath = skinDir.absolutePath,
-                assetName = skinSkel?.nameWithoutExtension ?: assetInfo.assetName,
-                type = SDResourceType.SPINE
+        val local = ensureIndex(context).values.filter { it.source == SDResourceSource.SHIP }
+        if (local.isNotEmpty()) {
+            val names = local.mapTo(LinkedHashSet()) { it.id }
+            val match = ShipNameMatcher.match(
+                shipName,
+                names,
+                ShipNameMatcher.Options(aliases = ShipNameMatcher.SD_EXTRA_ALIASES)
             )
+            if (match != null) {
+                return local.firstOrNull { it.id == match.key }?.let { resource ->
+                    // skinName 由后续 getSkin(selectedSkin) 解析；这里保留完整皮肤列表，
+                    // 皮肤选择器与悬浮窗走同一份 defaultSkin 回退规则。
+                    resource.copy(shipName = resource.shipName ?: shipName)
+                }
+            }
+            for (variant in ShipNameMatcher.buildVariants(shipName)) {
+                val variantMatch = ShipNameMatcher.match(
+                    variant,
+                    names,
+                    ShipNameMatcher.Options(aliases = ShipNameMatcher.SD_EXTRA_ALIASES)
+                )
+                if (variantMatch != null) {
+                    return local.firstOrNull { it.id == variantMatch.key }?.let { resource ->
+                        resource.copy(shipName = resource.shipName ?: shipName)
+                    }
+                }
+            }
         }
-        val previewPath = findPreviewPng(dir)
-        return SDResource(
-            id = resourceId,
-            name = resourceId,
-            type = SDResourceType.SPINE,
-            source = SDResourceSource.SHIP,
-            skins = skins,
-            previewPath = previewPath,
-            shipName = shipName
-        )
+        return resolveImportedByShipName(context, shipName)
     }
 
     /**
@@ -463,17 +468,13 @@ object SDResourceManager {
     private fun buildImportedResource(dir: File): SDResource? {
         val files = dir.listFiles().orEmpty()
         val skelFiles = files.filter { it.isFile && isSkelFile(it.name) }
+            .sortedBy { it.name.lowercase() }
         if (skelFiles.isEmpty()) return null
         val images = files.filter { it.isFile && isImageFile(it.name) }
 
         val skins = skelFiles.map { skel ->
             val name = skel.nameWithoutExtension
-            val suffix = if (name.startsWith(dir.name, ignoreCase = true)) {
-                name.substring(dir.name.length).removePrefix("_")
-            } else {
-                ""
-            }
-            val skinName = if (suffix.isEmpty()) "default" else classifySkinSuffix(suffix)
+            val skinName = SdResourceLayoutScanner.skinNameForAsset(dir.name, name)
             SDSkin(
                 name = skinName,
                 displayName = skinDisplayName(skinName),
@@ -511,152 +512,33 @@ object SDResourceManager {
      * - 旧结构：<dir>/<files>（文件平铺，按后缀区分皮肤）
      */
     private fun scanResourceDir(dir: File, source: SDResourceSource): SDResource? {
-        val files = dir.listFiles() ?: return null
-
-        // 检测新结构：子目录中含 .skel 或图片文件
-        val skinDirs = files.filter { it.isDirectory && hasResourceFiles(it) }
-        if (skinDirs.isNotEmpty()) {
-            val skins = skinDirs.map { skinDir ->
-                buildSkinFromDir(skinDir, skinDir.name, dir.name)
-            }.sortedBy { it.name }
-            if (skins.isNotEmpty()) {
-                val type = determineType(skins)
-                val previewPath = findPreviewPng(dir)
-                return SDResource(
-                    id = dir.name,
-                    name = dir.name,
-                    type = type,
-                    source = source,
-                    skins = skins,
-                    previewPath = previewPath
-                )
-            }
-        }
-
-        // 检测旧结构/平铺：目录中直接含 .skel 或图片文件
-        if (hasResourceFiles(dir)) {
-            val skins = scanFlatSkins(dir, dir.name)
-            if (skins.isNotEmpty()) {
-                val type = determineType(skins)
-                val previewPath = findPreviewPng(dir)
-                return SDResource(
-                    id = dir.name,
-                    name = dir.name,
-                    type = type,
-                    source = source,
-                    skins = skins,
-                    previewPath = previewPath
-                )
-            }
-        }
-
-        return null
-    }
-
-    /**
-     * 从皮肤子目录构建 [SDSkin]。
-     */
-    private fun buildSkinFromDir(skinDir: File, skinName: String, resourceName: String): SDSkin {
-        val skelFile = skinDir.listFiles()?.firstOrNull { isSkelFile(it.name) }
-        val imageFile = skinDir.listFiles()?.firstOrNull { isImageFile(it.name) }
-
-        val type = when {
-            skelFile != null -> SDResourceType.SPINE
-            imageFile != null -> SDResourceType.STATIC_IMAGE
-            else -> SDResourceType.UNKNOWN
-        }
-        val assetName = skelFile?.nameWithoutExtension ?: imageFile?.nameWithoutExtension ?: resourceName
-
-        return SDSkin(
-            name = skinName,
-            displayName = skinDisplayName(skinName),
-            dirPath = skinDir.absolutePath,
-            assetName = assetName,
-            type = type
-        )
-    }
-
-    /**
-     * 扫描平铺结构的皮肤（旧结构兼容）。
-     * 按 .skel 文件名后缀识别皮肤。
-     */
-    private fun scanFlatSkins(dir: File, resourceName: String): List<SDSkin> {
-        val files = dir.listFiles() ?: return emptyList()
-        val skelFiles = files.filter { isSkelFile(it.name) }
-
-        // 有 .skel 文件 → Spine 资源，按后缀分类皮肤
-        if (skelFiles.isNotEmpty()) {
-            return skelFiles.map { skelFile ->
-                val name = skelFile.nameWithoutExtension
-                val suffix = if (name.startsWith(resourceName, ignoreCase = true)) {
-                    name.substring(resourceName.length).removePrefix("_")
-                } else ""
-                val skinName = if (suffix.isEmpty()) "default" else classifySkinSuffix(suffix)
-                SDSkin(
-                    name = skinName,
-                    displayName = skinDisplayName(skinName),
-                    dirPath = dir.absolutePath,
-                    assetName = name,
-                    type = SDResourceType.SPINE
-                )
-            }.distinctBy { it.name }.sortedBy { it.name }
-        }
-
-        // 无 .skel 但有图片 → 静态图片资源
-        val imageFile = files.firstOrNull { isImageFile(it.name) }
-        if (imageFile != null) {
-            return listOf(
-                SDSkin(
-                    name = "default",
-                    displayName = "默认",
-                    dirPath = dir.absolutePath,
-                    assetName = imageFile.nameWithoutExtension,
-                    type = SDResourceType.STATIC_IMAGE
-                )
+        // 统一布局扫描：有 default/ 用 default，只有 skin2 等非默认目录则直接用
+        // 实际皮肤目录；平铺旧包按后缀分类。缩略图也从 primary 皮肤所在目录取，
+        // 不能只在资源根或 default/ 找（新版只有 skin2/ 时那里没有 PNG）。
+        val layout = SdResourceLayoutScanner.scan(dir) ?: return null
+        val skins = layout.skins.map { skin ->
+            SDSkin(
+                name = skin.name,
+                displayName = skinDisplayName(skin.name),
+                dirPath = skin.dir.absolutePath,
+                assetName = skin.assetName,
+                type = skin.type
             )
         }
-
-        return emptyList()
-    }
-
-    /** 检测目录是否包含 SD 资源文件（.skel 或图片） */
-    private fun hasResourceFiles(dir: File): Boolean {
-        if (!dir.isDirectory) return false
-        val files = dir.listFiles() ?: return false
-        // 直接含 .skel 或图片
-        if (files.any { isSkelFile(it.name) || isImageFile(it.name) }) return true
-        // 含子目录（新结构）
-        return files.any { it.isDirectory && hasResourceFiles(it) }
+        return SDResource(
+            id = dir.name,
+            name = dir.name,
+            type = determineType(skins),
+            source = source,
+            skins = skins,
+            previewPath = layout.previewPath
+        )
     }
 
     /** 确定资源整体类型（取所有皮肤的主要类型） */
     private fun determineType(skins: List<SDSkin>): SDResourceType {
         val spineCount = skins.count { it.type == SDResourceType.SPINE }
         return if (spineCount > 0) SDResourceType.SPINE else skins.firstOrNull()?.type ?: SDResourceType.UNKNOWN
-    }
-
-    /** 查找目录中的预览 PNG（atlas 配图） */
-    private fun findPreviewPng(dir: File): String? {
-        // 优先查找 default 子目录
-        val defaultDir = File(dir, "default")
-        val searchDir = if (defaultDir.exists()) defaultDir else dir
-        val png = searchDir.listFiles()?.firstOrNull { isImageFile(it.name) }
-        return png?.absolutePath
-    }
-
-    /** 文件名后缀 → 皮肤分类名（与 SdResourceOrganizer 一致） */
-    private fun classifySkinSuffix(suffix: String): String {
-        val s = suffix.lowercase()
-        return when (s) {
-            "g" -> "gai"
-            "h" -> "huan"
-            "hx" -> "huangxiang"
-            "doa" -> "doa"
-            "y" -> "teyao"
-            "r" -> "mirror"
-            "l" -> "left"
-            else -> if (s.all { it.isDigit() }) "skin$s" else s
-        }
     }
 
     /**
