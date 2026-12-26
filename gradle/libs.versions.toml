@@ -112,6 +112,7 @@ miuix-preference = { group = "top.yukonga.miuix.kmp", name = "miuix-preference",
 miuix-icons-symbol = { group = "top.yukonga.miuix.kmp", name = "miuix-icons-symbol", version.ref = "miuix" }
 miuix-glass = { group = "top.yukonga.miuix.kmp", name = "miuix-glass", version.ref = "miuix" }
 miuix-material = { group = "top.yukonga.miuix.kmp", name = "miuix-material", version.ref = "miuix" }
+miuix-blur = { group = "top.yukonga.miuix.kmp", name = "miuix-blur", version.ref = "miuix" }
 
 # Shizuku：api 提供 Shizuku.* 静态入口，provider 提供权限授权界面所需的 ContentProvider
 shizuku-api = { group = "dev.rikka.shizuku", name = "api", version.ref = "shizuku" }

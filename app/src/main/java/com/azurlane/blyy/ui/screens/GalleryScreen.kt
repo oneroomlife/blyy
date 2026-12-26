@@ -73,6 +73,7 @@ import com.azurlane.blyy.ui.components.BlyySecondaryButton
 import com.azurlane.blyy.ui.components.BlyyTopBar
 import com.azurlane.blyy.ui.components.ShipCard
 import com.azurlane.blyy.ui.components.ShipCardShimmer
+import com.azurlane.blyy.ui.miuix.LocalMiuixBottomClearance
 import com.azurlane.blyy.ui.theme.*
 import com.azurlane.blyy.viewmodel.ArchiveType
 import com.azurlane.blyy.viewmodel.GalleryIntent
@@ -328,6 +329,7 @@ fun GalleryScreen(
         modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
     ) {
         val isMiuixGallery = LocalUiStyle.current == UiStyle.MIUIX
+        val miuixBottomClearance = LocalMiuixBottomClearance.current
         val statusBarTopPadding = if (isMiuixGallery) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         // 顶部栏已合并为单面板：用实测高度（px→dp）替代旧的固定内边距，
         // 未测得前回退固定值，避免首帧内容跳动
@@ -338,7 +340,9 @@ fun GalleryScreen(
         }
         val fixedTopPadding = statusBarTopPadding + headerTopPadding
         val fixedBottomPadding = if (isMiuixGallery) {
-            8.dp
+            // 悬浮玻璃底栏盖在内容之上：列表/空错载状态向底部留出胶囊+导航栏安全区，
+            // 内容仍绘制到胶囊后方供玻璃采样，但最后一项和主要操作不会被挡住。
+            miuixBottomClearance + 8.dp
         } else {
             WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
                 AppSpacing.TopBar.ContentBottomPadding
@@ -377,6 +381,7 @@ fun GalleryScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(top = fixedTopPadding)
+                        .padding(bottom = fixedBottomPadding)
                 )
             }
             // 3. 无数据 + 无错误 → 空状态
@@ -390,6 +395,7 @@ fun GalleryScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(top = fixedTopPadding)
+                        .padding(bottom = fixedBottomPadding)
                 )
             }
             // 4. 有数据（可能同时有错误）→ 显示网格 + 顶部错误横幅

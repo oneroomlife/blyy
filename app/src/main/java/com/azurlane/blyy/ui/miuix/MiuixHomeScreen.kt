@@ -13,8 +13,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -29,6 +27,9 @@ import com.azurlane.blyy.ui.components.ShipCard
 import com.azurlane.blyy.ui.theme.AppSpacing
 import com.azurlane.blyy.viewmodel.HomeIntent
 import com.azurlane.blyy.viewmodel.HomeViewState
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
@@ -50,6 +51,8 @@ internal fun MiuixHomeScreen(
     val context = LocalContext.current
     val c = MiuixTheme.colorScheme
     val cardMinWidth = if (LocalDensity.current.fontScale >= 1.25f) 172.dp else 148.dp
+    val bottomClearance = LocalMiuixBottomClearance.current
+    val emptyIcon = remember { MiuixIcons.Symbol.FavoritesFill.toImageVector() }
     BlyyScreenScaffold(
         topBar = {
             BlyyTopBar(title = "我的后宅", onMenuClick = onOpenMenu)
@@ -60,23 +63,26 @@ internal fun MiuixHomeScreen(
                 state.isLoading && state.favoriteShips.isEmpty() -> {
                     MiuixLoadingState(
                         message = "正在准备后宅…",
-                        modifier = Modifier.align(Alignment.Center)
+                        modifier = Modifier.align(Alignment.Center).padding(bottom = bottomClearance)
                     )
                 }
                 state.favoriteShips.isEmpty() && state.error != null -> {
                     MiuixErrorState(
                         message = state.error,
                         onRetry = { onIntent(HomeIntent.Refresh) },
-                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 12.dp)
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .padding(bottom = bottomClearance)
                     )
                 }
                 state.favoriteShips.isEmpty() -> {
                     Box(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = bottomClearance),
                         contentAlignment = Alignment.Center
                     ) {
                         MiuixEmptyState(
-                            icon = Icons.Rounded.Favorite,
+                            icon = emptyIcon,
                             title = "后宅空荡荡的…",
                             description = "在船坞中长按舰娘头像可以与其誓约\n构建属于你们的专属避风港",
                             actionLabel = "去挑选舰娘",
@@ -127,7 +133,12 @@ internal fun MiuixHomeScreen(
                             LazyVerticalGrid(
                                 columns = GridCells.Adaptive(minSize = cardMinWidth),
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(
+                                    start = 4.dp,
+                                    top = 8.dp,
+                                    end = 4.dp,
+                                    bottom = bottomClearance + 8.dp
+                                ),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {

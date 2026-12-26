@@ -1,0 +1,200 @@
+[
+  {
+    "label": "home",
+    "route": "home",
+    "file": "docs/miuix/redesign/after/light_font13/home.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "gallery",
+    "route": "gallery",
+    "file": "docs/miuix/redesign/after/light_font13/gallery.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "settings",
+    "route": "settings",
+    "file": "docs/miuix/redesign/after/light_font13/settings.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "about",
+    "route": "about",
+    "file": "docs/miuix/redesign/after/light_font13/about.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "app_icon_settings",
+    "route": "app_icon_settings",
+    "file": "docs/miuix/redesign/after/light_font13/app_icon_settings.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "assistant",
+    "route": "assistant",
+    "file": "docs/miuix/redesign/after/light_font13/assistant.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "assistant_config",
+    "route": "assistant_config",
+    "file": "docs/miuix/redesign/after/light_font13/assistant_config.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "backup_restore",
+    "route": "backup_restore",
+    "file": "docs/miuix/redesign/after/light_font13/backup_restore.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "birthday_calendar",
+    "route": "birthday_calendar",
+    "file": "docs/miuix/redesign/after/light_font13/birthday_calendar.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "gameimport",
+    "route": "gameimport",
+    "file": "docs/miuix/redesign/after/light_font13/gameimport.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "gameimport_view_missing",
+    "route": "gameimport/view/painting/test?name=test",
+    "file": "docs/miuix/redesign/after/light_font13/gameimport_view_missing.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "guess_history",
+    "route": "guess_history",
+    "file": "docs/miuix/redesign/after/light_font13/guess_history.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "guess_image",
+    "route": "guess_image",
+    "file": "docs/miuix/redesign/after/light_font13/guess_image.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "guess_skill",
+    "route": "guess_skill",
+    "file": "docs/miuix/redesign/after/light_font13/guess_skill.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "guess_voice",
+    "route": "guess_voice",
+    "file": "docs/miuix/redesign/after/light_font13/guess_voice.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "my_scores",
+    "route": "my_scores",
+    "file": "docs/miuix/redesign/after/light_font13/my_scores.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "live2d",
+    "route": "live2d",
+    "file": "docs/miuix/redesign/after/light_font13/live2d.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "live2d_view_missing",
+    "route": "live2d/view/missing_model?name=missing",
+    "file": "docs/miuix/redesign/after/light_font13/live2d_view_missing.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "jiuxin_chat",
+    "route": "jiuxin_chat",
+    "file": "docs/miuix/redesign/after/light_font13/jiuxin_chat.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "jiuxin_config",
+    "route": "jiuxin_config",
+    "file": "docs/miuix/redesign/after/light_font13/jiuxin_config.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "jiuxin_conversation_list",
+    "route": "jiuxin_conversation_list",
+    "file": "docs/miuix/redesign/after/light_font13/jiuxin_conversation_list.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "jiuxin_ship_config",
+    "route": "jiuxin_ship_config",
+    "file": "docs/miuix/redesign/after/light_font13/jiuxin_ship_config.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "sd_resource_gallery",
+    "route": "sd_resource_gallery",
+    "file": "docs/miuix/redesign/after/light_font13/sd_resource_gallery.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "secretary_mode",
+    "route": "secretary_mode",
+    "file": "docs/miuix/redesign/after/light_font13/secretary_mode.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "secretary_pick_gallery",
+    "route": "secretary_pick_gallery",
+    "file": "docs/miuix/redesign/after/light_font13/secretary_pick_gallery.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "secretary_pick_home",
+    "route": "secretary_pick_home",
+    "file": "docs/miuix/redesign/after/light_font13/secretary_pick_home.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "secretary_random",
+    "route": "secretary_random",
+    "file": "docs/miuix/redesign/after/light_font13/secretary_random.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "secretary_settings",
+    "route": "secretary_settings",
+    "file": "docs/miuix/redesign/after/light_font13/secretary_settings.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "watermark_camera",
+    "route": "watermark_camera",
+    "file": "docs/miuix/redesign/after/light_font13/watermark_camera.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "watermark_editor",
+    "route": "watermark_editor",
+    "file": "docs/miuix/redesign/after/light_font13/watermark_editor.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "voice_qiye",
+    "route": "voice/%E4%BC%81%E4%B8%9A?avatarUrl=",
+    "file": "docs/miuix/redesign/after/light_font13/voice_qiye.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "gallery_qiye",
+    "route": "gallery/%E4%BC%81%E4%B8%9A?avatarUrl=",
+    "file": "docs/miuix/redesign/after/light_font13/gallery_qiye.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "ship_detail_qiye",
+    "route": "ship_detail/%E4%BC%81%E4%B8%9A?archiveType=DOCK",
+    "file": "docs/miuix/redesign/after/light_font13/ship_detail_qiye.png",
+    "focus": "mCurrentFocus=Window{fb433e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  }
+]

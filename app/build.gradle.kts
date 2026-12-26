@@ -278,6 +278,9 @@ dependencies {
     implementation(libs.miuix.preference)
     implementation(libs.miuix.glass)
     implementation(libs.miuix.material)
+    // AppRoot 直接使用 layerBackdrop/rememberLayerBackdrop；显式声明而非依赖 glass 传递，
+    // 保证所有 Miuix 模块都由唯一的 `miuix = 0.9.5-rc06` 固定。
+    implementation(libs.miuix.blur)
     implementation(libs.miuix.icons.symbol)
 
     /** ---------------- 桌面小组件（Glance） ----------------

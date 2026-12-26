@@ -31,7 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.content.Intent
 import android.widget.Toast
@@ -55,9 +55,25 @@ fun SettingsScreen(
     onNavigateToJiuxinConfig: () -> Unit = {},
     onNavigateToAppIconSettings: () -> Unit = {},
     onNavigateToBackup: () -> Unit = {},
+    /** Miuix：多选+批量的档案切换器提升为独立页面；旧两套主题仍走原底部面板。 */
+    onNavigateToArchiveSwitcher: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiStyle by viewModel.uiStyle.collectAsStateWithLifecycle()
+    // Miuix 使用独立的设置页与诊断副作用生命周期：必须在这里早退，避免父层再收集一次
+    // diagnosticsMessage / refreshDiagnostics 导致进入页面时双刷新、双 Toast。
+    if (uiStyle.isMiuix()) {
+        MiuixSettingsScreen(
+            onBack = onBack,
+            onNavigateToAssistantConfig = onNavigateToAssistantConfig,
+            onNavigateToJiuxinConfig = onNavigateToJiuxinConfig,
+            onNavigateToAppIconSettings = onNavigateToAppIconSettings,
+            onNavigateToBackup = onNavigateToBackup,
+            onNavigateToArchiveSwitcher = onNavigateToArchiveSwitcher,
+            viewModel = viewModel
+        )
+        return
+    }
     val forceDark by viewModel.forceDarkTheme.collectAsStateWithLifecycle()
     val dynamicColor by viewModel.dynamicColorEnabled.collectAsStateWithLifecycle()
     val hideStatusBar by viewModel.hideStatusBar.collectAsStateWithLifecycle()
@@ -81,18 +97,6 @@ fun SettingsScreen(
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             viewModel.clearDiagnosticsMessage()
         }
-    }
-
-    if (uiStyle.isMiuix()) {
-        MiuixSettingsScreen(
-            onBack = onBack,
-            onNavigateToAssistantConfig = onNavigateToAssistantConfig,
-            onNavigateToJiuxinConfig = onNavigateToJiuxinConfig,
-            onNavigateToAppIconSettings = onNavigateToAppIconSettings,
-            onNavigateToBackup = onNavigateToBackup,
-            viewModel = viewModel
-        )
-        return
     }
 
     BlyyScreenScaffold(

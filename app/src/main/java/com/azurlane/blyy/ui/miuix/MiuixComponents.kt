@@ -15,18 +15,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,15 +37,14 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.azurlane.blyy.ui.components.BlyySegmentOption
-import com.azurlane.blyy.ui.Screen
 import com.azurlane.blyy.ui.components.DrawerMenuItem
 import com.azurlane.blyy.ui.components.drawerMenuItems
-import com.azurlane.blyy.ui.theme.LocalUiStyle
-import com.azurlane.blyy.ui.theme.UiStyle
 import com.azurlane.blyy.viewmodel.ArchiveType
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -64,20 +61,31 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
-import androidx.navigation.NavDestination
-import androidx.navigation.NavDestination.Companion.hierarchy
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Error1
+import top.yukonga.miuix.kmp.icon.symbol.Forward
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.ListView
+import top.yukonga.miuix.kmp.icon.symbol.Menu
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 标记当前内容位于 Miuix 分组 Card 中，卡片内的设置行不再重复绘制外壳。 */
 val LocalMiuixGrouped = staticCompositionLocalOf { false }
+
+/**
+ * 悬浮玻璃底栏为顶部页面内容预留的底部留白（含导航手势/三键区与胶囊呼吸间距）。
+ * 只有显示底栏的三个一级入口消费它；其余页面底栏隐藏，读取为 0dp。
+ */
+val LocalMiuixBottomClearance = compositionLocalOf { 0.dp }
 
 @Composable
 fun MiuixScreenBackground(
@@ -101,6 +109,7 @@ fun MiuixTopBar(
 ) {
     val c = MiuixTheme.colorScheme
     val backIcon = remember { MiuixIcons.Symbol.Back.toImageVector() }
+    val menuIcon = remember { MiuixIcons.Symbol.Menu.toImageVector() }
     SmallTopAppBar(
         title = title,
         subtitle = subtitle.orEmpty(),
@@ -132,7 +141,7 @@ fun MiuixTopBar(
                         minHeight = 48.dp
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Menu,
+                            imageVector = menuIcon,
                             contentDescription = "菜单",
                             tint = c.onSurface,
                             modifier = Modifier.size(24.dp)
@@ -304,7 +313,12 @@ fun MiuixErrorState(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // 深色 Monet 下 error 本身偏暗，错误卡片内图标与正文统一用 onErrorContainer，保证可读
-            Icon(Icons.Rounded.Warning, null, Modifier.size(28.dp), tint = c.onErrorContainer)
+            Icon(
+                miuixSymbolFor(remember { MiuixIcons.Symbol.Error1.toImageVector() }),
+                null,
+                Modifier.size(28.dp),
+                tint = c.onErrorContainer
+            )
             Text(message, style = MiuixTheme.textStyles.body2, color = c.onErrorContainer, textAlign = TextAlign.Center)
             if (onRetry != null) {
                 MiuixSecondaryButton(text = "重试", onClick = onRetry)
@@ -428,7 +442,7 @@ fun MiuixListItem(
 @Composable
 fun MiuixSectionPanel(
     title: String,
-    icon: ImageVector,
+    icon: ImageVector? = null,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
@@ -466,15 +480,19 @@ fun MiuixTabRow(
     )
 }
 
+@Suppress("DEPRECATION") // Miuix 0.9.5-rc06 官方 InputField 同样以 BasicTextField(value) 实现胶囊输入；保留兼容封装。
 @Composable
 fun MiuixSearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String = "搜索",
-    onClear: (() -> Unit)? = null
+    onClear: (() -> Unit)? = null,
+    onSearch: (() -> Unit)? = null
 ) {
     val c = MiuixTheme.colorScheme
+    val searchIcon = remember { MiuixIcons.Symbol.Search.toImageVector() }
+    val clearIcon = remember { MiuixIcons.Symbol.Close1.toImageVector() }
     Surface(
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
         shape = RoundedCornerShape(16.dp),
@@ -486,7 +504,7 @@ fun MiuixSearchBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(Icons.Rounded.Search, null, Modifier.size(20.dp), tint = c.onBackgroundVariant)
+            Icon(searchIcon, null, Modifier.size(20.dp), tint = c.onBackgroundVariant)
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (query.isEmpty()) {
                     Text(placeholder, style = MiuixTheme.textStyles.body1, color = c.onBackgroundVariant.let { it.copy(alpha = 0.72f) })
@@ -497,12 +515,14 @@ fun MiuixSearchBar(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     textStyle = MiuixTheme.textStyles.body1.copy(color = c.onSurface),
-                    cursorBrush = SolidColor(c.primary)
+                    cursorBrush = SolidColor(c.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSearch?.invoke() })
                 )
             }
             if (query.isNotEmpty() && onClear != null) {
                 IconButton(onClick = onClear, minWidth = 48.dp, minHeight = 48.dp) {
-                    Icon(Icons.Rounded.Close, "清除", Modifier.size(20.dp), tint = c.onSurfaceVariantActions)
+                    Icon(clearIcon, "清除", Modifier.size(20.dp), tint = c.onSurfaceVariantActions)
                 }
             }
         }
@@ -558,35 +578,64 @@ fun <T> MiuixSegmentedControl(
     }
 }
 
+/**
+ * Miuix 一级导航：官方 GlassNavigationBar。
+ *
+ * - `backdrop` 由根节点对页面内容录制；此组件必须作为录制层兄弟节点放在其外侧，
+ *   因此玻璃自己不会进入采样源。
+ * - 三个一级入口直接复用真实路由（home / gallery / miuix_menu），选中指示器的弹性
+ *   移动、按住拖动切换、按压缩放和浅色/深色材质均由官方组件负责。
+ * - `visible=false` 时组件自己做收拢/模糊退场；调用方不要用 if 把它从组合树移除，
+ *   否则切换详情页时无法播完退场动画。
+ */
 @Composable
 fun MiuixRootNavigationBar(
-    screens: List<Screen>,
-    currentDestination: NavDestination?,
+    currentRoute: String?,
     galleryLabel: String,
+    backdrop: Backdrop?,
+    visible: Boolean = true,
     onNavigate: (String) -> Unit,
-    onOpenMenu: () -> Unit
+    modifier: Modifier = Modifier
 ) {
-    val c = MiuixTheme.colorScheme
-    NavigationBar(
-        color = c.surface,
-        showDivider = true,
-        defaultWindowInsetsPadding = true
-    ) {
-        screens.forEach { screen ->
-            val selected = currentDestination?.hierarchy?.any { it.route == screen.route } == true
-            val label = if (screen.route == Screen.Gallery.route) galleryLabel else screen.label
-            NavigationBarItem(
-                selected = selected,
-                onClick = { onNavigate(screen.route) },
-                icon = screen.icon,
-                label = label
+    val routes = remember { listOf("home", "gallery", "miuix_menu") }
+    val labels = remember(galleryLabel) { listOf("后宅", galleryLabel, "菜单") }
+    val icons = remember {
+        listOf(
+            MiuixIcons.Symbol.HomeScreen.toImageVector(),
+            MiuixIcons.Symbol.ListView.toImageVector(),
+            MiuixIcons.Symbol.Menu.toImageVector()
+        )
+    }
+    val items = remember(galleryLabel) {
+        routes.indices.map { index ->
+            GlassNavigationItem(
+                icon = icons[index],
+                label = labels[index],
+                contentDescription = labels[index]
             )
         }
-        NavigationBarItem(
-            selected = false,
-            onClick = onOpenMenu,
-            icon = Icons.Default.Menu,
-            label = "菜单"
+    }
+    val routeVisible = currentRoute in routes
+    val selectedIndex = when (currentRoute) {
+        "gallery" -> 1
+        "miuix_menu" -> 2
+        else -> 0
+    }
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        GlassNavigationBar(
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelect = { onNavigate(routes[it]) },
+            backdrop = backdrop,
+            visible = visible && routeVisible,
+            defaultWindowInsetsPadding = true,
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
         )
     }
 }
@@ -600,6 +649,7 @@ fun MiuixMenuSheet(
     onDismissFinished: () -> Unit
 ) {
     val c = MiuixTheme.colorScheme
+    val arrowIcon = remember { MiuixIcons.Symbol.Forward.toImageVector() }
     val menuItems = drawerMenuItems()
     val grouped = remember(menuItems) { menuItems.groupBy { it.group } }
     OverlayBottomSheet(
@@ -651,7 +701,7 @@ fun MiuixMenuSheet(
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
-                                                imageVector = item.icon,
+                                                imageVector = miuixSymbolFor(item.icon),
                                                 contentDescription = null,
                                                 modifier = Modifier.size(20.dp),
                                                 tint = if (selected) c.onPrimaryContainer else c.primary
@@ -660,7 +710,7 @@ fun MiuixMenuSheet(
                                     },
                                     endActions = {
                                         Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                            imageVector = arrowIcon,
                                             contentDescription = null,
                                             modifier = Modifier.size(18.dp),
                                             tint = c.onSurfaceVariantActions

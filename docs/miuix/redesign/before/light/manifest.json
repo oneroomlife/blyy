@@ -1,0 +1,32 @@
+[
+  {
+    "label": "student_voice_yihua",
+    "route": "student_voice/%E4%B8%80%E8%8A%B1?avatarUrl=x&studentLink=x",
+    "file": "docs/miuix/redesign/before/light/student_voice_yihua.png",
+    "focus": "mCurrentFocus=Window{1da7a45 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "student_gallery_yihua",
+    "route": "student_gallery/%E4%B8%80%E8%8A%B1?avatarUrl=x&studentLink=x",
+    "file": "docs/miuix/redesign/before/light/student_gallery_yihua.png",
+    "focus": "mCurrentFocus=Window{8b2eb0a u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "azur_voice_peipei",
+    "route": "azur_voice/%E4%BD%A9%E4%BD%A9?avatarUrl=x&entryUrl=x",
+    "file": "docs/miuix/redesign/before/light/azur_voice_peipei.png",
+    "focus": "mCurrentFocus=Window{571388a u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "azur_gallery_peipei",
+    "route": "azur_gallery/%E4%BD%A9%E4%BD%A9?avatarUrl=x&entryUrl=x",
+    "file": "docs/miuix/redesign/before/light/azur_gallery_peipei.png",
+    "focus": "mCurrentFocus=Window{e813f2d u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  },
+  {
+    "label": "avatar_crop_qiye",
+    "route": "avatar_crop/DOCK/%E4%BC%81%E4%B8%9A?source=x&label=x",
+    "file": "docs/miuix/redesign/before/light/avatar_crop_qiye.png",
+    "focus": "mCurrentFocus=Window{d66a622 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+  }
+]

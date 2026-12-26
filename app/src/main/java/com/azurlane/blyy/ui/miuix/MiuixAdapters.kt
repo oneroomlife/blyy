@@ -351,8 +351,9 @@ fun BlyyIcon(
     if (!isMiuixUi()) {
         M3Icon(imageVector, contentDescription, modifier, tint)
     } else {
+        // 旧主题继续使用业务层的 Material/自定义图标；Miuix 渲染边界统一换算成官方 Symbol。
         MiuixIcon(
-            imageVector = imageVector,
+            imageVector = miuixSymbolFor(imageVector),
             contentDescription = contentDescription,
             modifier = modifier,
             tint = if (tint == Color.Unspecified) MiuixLocalContentColor.current else miuixTone(tint)

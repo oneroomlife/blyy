@@ -5,6 +5,8 @@ package com.azurlane.blyy.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.animation.EnterTransition
@@ -21,9 +23,12 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material.icons.Icons
@@ -34,6 +39,7 @@ import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,7 +52,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -58,15 +64,20 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.azurlane.blyy.MainActivity
+import com.azurlane.blyy.BuildConfig
 import com.azurlane.blyy.ui.components.BlyyHaptic
 import com.azurlane.blyy.ui.components.ModernDrawerSheet
 import com.azurlane.blyy.ui.components.ModernNavigationBar
 import com.azurlane.blyy.ui.components.SecretaryChibiOverlay
 import com.azurlane.blyy.ui.components.UpdateAvailableDialog
 import com.azurlane.blyy.ui.components.rememberBlyyHaptics
-import com.azurlane.blyy.ui.miuix.MiuixMenuSheet
+import com.azurlane.blyy.ui.miuix.LocalMiuixBottomClearance
 import com.azurlane.blyy.ui.miuix.MiuixRootNavigationBar
 import com.azurlane.blyy.ui.miuix.isMiuixUi
+import com.azurlane.blyy.ui.screens.MiuixArchiveSwitcherScreen
+import com.azurlane.blyy.ui.screens.MiuixMenuScreen
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.azurlane.blyy.ui.screens.AboutScreen
@@ -123,6 +134,7 @@ import com.azurlane.blyy.viewmodel.VoiceIntent
 import com.azurlane.blyy.viewmodel.VoiceViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.ui.unit.dp
 
 sealed class Screen(val route: String, val label: String, val icon: ImageVector) {
     object Home : Screen("home", "后宅", Icons.Default.Home)
@@ -320,11 +332,20 @@ fun AppContent() {
         }
 
         val miuixShell = isMiuixUi()
-        var miuixMenuOpen by remember { mutableStateOf(false) }
+        // 三个一级入口共用同一套栈操作：切换 tab 不堆栈，返回/预测性返回回到上一入口。
+        val navigateTopLevel: (String) -> Unit = { route ->
+            haptic(BlyyHaptic.Tick)
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
         val openMenu: () -> Unit = {
             haptic(BlyyHaptic.Tick)
             if (miuixShell) {
-                miuixMenuOpen = true
+                // 旧的 15 项分组菜单是可滚动二级面板；Miuix 改为独立一级页面，减少弹层与操作路径。
+                navigateTopLevel("miuix_menu")
             } else {
                 scope.launch { drawerState.open() }
             }
@@ -332,7 +353,6 @@ fun AppContent() {
         val navigateFromMenu: (String) -> Unit = { route ->
             haptic(BlyyHaptic.Tick)
             if (miuixShell) {
-                miuixMenuOpen = false
                 navController.navigate(route) { launchSingleTop = true }
             } else {
                 // 先关闭抽屉，等待关闭动画完成后再导航，避免菜单与页面切换动画冲突
@@ -409,6 +429,15 @@ fun AppContent() {
                         )
                     }
                 ) {
+                    composable(
+                        route = "miuix_menu",
+                        enterTransition = { tabFadeThroughEnter() },
+                        exitTransition = { tabFadeThroughExit() },
+                        popEnterTransition = { tabFadeThroughEnter() },
+                        popExitTransition = { tabFadeThroughExit() }
+                    ) {
+                        MiuixMenuScreen(onNavigate = navigateFromMenu)
+                    }
                     composable(
                         route = Screen.Home.route,
                         enterTransition = { tabFadeThroughEnter() },
@@ -881,8 +910,12 @@ fun AppContent() {
                             onNavigateToAssistantConfig = { navController.navigate("assistant_config") },
                             onNavigateToJiuxinConfig = { navController.navigate("jiuxin_config") },
                             onNavigateToAppIconSettings = { navController.navigate("app_icon_settings") },
-                            onNavigateToBackup = { navController.navigate("backup_restore") { launchSingleTop = true } }
+                            onNavigateToBackup = { navController.navigate("backup_restore") { launchSingleTop = true } },
+                            onNavigateToArchiveSwitcher = { navController.navigate("miuix_archive_switcher") }
                         )
+                    }
+                    composable("miuix_archive_switcher") {
+                        MiuixArchiveSwitcherScreen(onBack = { navController.popBackStack() })
                     }
                     // 备份与恢复：誓约 / 成绩 / 设置的唯一换机通道
                     composable("backup_restore") {
@@ -1236,42 +1269,57 @@ fun AppContent() {
 
         if (miuixShell) {
             val miuixColors = MiuixTheme.colorScheme
+            val backdrop = rememberLayerBackdrop()
+            // 真机 API<33 时 miuix-glass 会自行关闭采样；另外提供 debug-only 的等效开关，
+            // 便于在 API 35 模拟器上实际走一遍“无 backdrop → surfaceContainer”降级分支。
+            // release 构建恒为 false，不改变正式用户行为；测试完清除该 Settings.Global 键。
+            val forceLegacyGlass = remember {
+                BuildConfig.DEBUG && runCatching {
+                    Settings.Global.getInt(context.contentResolver, "blyy_debug_force_legacy_glass", 0) == 1
+                }.getOrDefault(false)
+            }
+            val glassBackdrop = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !forceLegacyGlass) {
+                backdrop
+            } else {
+                null
+            }
+            // 与 GlassNavigationBar 内部默认底边距一致：max(navInset, 24dp) + 54dp 胶囊 + 16dp 呼吸间距。
+            // 页面内容延伸到胶囊下方供采样，但滚动末尾/空态操作区不会被遮挡。
+            val navigationInset = WindowInsets.navigationBars
+                .asPaddingValues()
+                .calculateBottomPadding()
+                .coerceAtLeast(24.dp)
+            val bottomClearance = 54.dp + navigationInset + 16.dp
             MiuixScaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = miuixColors.surface,
-                // 顶部安全区交给各页 Miuix SmallTopAppBar；root Scaffold 只负责底部 NavigationBar
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                bottomBar = {
-                    if (showBottomBar && isBottomBarVisible) {
-                        MiuixRootNavigationBar(
-                            screens = screens,
-                            currentDestination = currentDestination,
-                            galleryLabel = galleryLabel,
-                            onNavigate = { route ->
-                                haptic(BlyyHaptic.Tick)
-                                navController.navigate(route) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            onOpenMenu = openMenu
-                        )
+                // 顶部安全区交给各页 SmallTopAppBar；底栏改为内容上层悬浮，不在 Scaffold bottomBar 槽占高。
+                contentWindowInsets = WindowInsets(0, 0, 0, 0)
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // 录制层只包含页面内容（starts with opaque background），底栏是其兄弟，绝不采样自己。
+                    // 页面内容全屏延伸，底栏下方是真实列表/空态/背景，而不是一块纯色占位。
+                    CompositionLocalProvider(
+                        LocalMiuixBottomClearance provides if (showBottomBar) bottomClearance else 0.dp
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .layerBackdrop(backdrop)
+                                .background(miuixColors.surface)
+                        ) {
+                            shellBody()
+                        }
                     }
+                    MiuixRootNavigationBar(
+                        currentRoute = currentDestination?.route,
+                        galleryLabel = galleryLabel,
+                        backdrop = glassBackdrop,
+                        visible = showBottomBar && isBottomBarVisible,
+                        onNavigate = navigateTopLevel,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
                 }
-            ) { innerPadding ->
-                Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-                    shellBody()
-                }
-                // OverlayBottomSheet / OverlayDialog 依赖 root Scaffold 的覆盖层宿主，
-                // 必须在本 Scaffold 的内容作用域内常驻组合（show 驱动进出场）。
-                MiuixMenuSheet(
-                    show = miuixMenuOpen,
-                    currentRoute = currentDestination?.route,
-                    onNavigate = navigateFromMenu,
-                    onDismissRequest = { miuixMenuOpen = false },
-                    onDismissFinished = { miuixMenuOpen = false }
-                )
             }
         } else {
             ModalNavigationDrawer(

@@ -1,266 +1,220 @@
-# blyy Miuix 第三套主题与 UI/UX 优化交付记录
+# blyy Miuix 主题升级与 UI/UX 优化交付记录
 
-> 状态口径：本文件只把**实际编译、安装、截图检查过**的内容标为“已完成”；未走到的路由、状态和只做静态分析的条目统一放在第 10 节，不写成已完成。
+> 更新：2026-12-26。设备：`adb connect 127.0.0.1:5559` 后的 `127.0.0.1:5559`（`ro.build.version.sdk=35`，API 35；未使用另一台设备）。所有 adb 命令都用 `-s 127.0.0.1:5559`，安装始终 `install -r`，未卸载/未清除应用数据。
 >
-> 设备：`adb -s 127.0.0.1:5559`（`adb connect 127.0.0.1:5559` 后可见；全程使用 `-s` 指定，未操作另一台设备）。最终验证版本：`com.azurlane.blyy` 3.2.0 debug，签名未变，安装方式为 `adb install -r`，未清除应用数据。
+> **口径**：只有实际编译、安装、截图或运行过的内容才标“已验证”。“部分完成/未验证”的项目明确列在第 8、9 节，不拿静态检查代替运行结论。旧版 `docs/miuix/design-spec.md` / `inventory.md` 是 0.9.0 历史资料；本轮以 rc06 源码、`docs/miuix/release-notes-0.9.1-rc06.md`、`docs/miuix/audit-rc06.md` 和最终源码为准。
 
-## 1. 交付摘要
+## 1. 结论摘要
 
-- ✅ 新增第三套主题 `UiStyle.MIUIX`，与 `COMMAND_CENTER`、`CLASSIC` 共用 ViewModel、DataStore、导航和业务代码；仅在 UI 层分流。
-- ✅ 固定 Miuix **0.9.0**（`miuix-ui` / `miuix-preference` / `miuix-icons`）。没有升级 Kotlin/AGP；仅将 `compileSdk` 从 36 提到 37（`targetSdk` 仍为 35）。依赖树复核见第 8.1 节。
-- ✅ Miuix 根壳改为官方 `Scaffold + NavigationBar + SmallTopAppBar`：三入口底栏（后宅 / 船坞 / 菜单），原左抽屉在 Miuix 下改为 `OverlayBottomSheet` 分组菜单；弹层全部在根 `Scaffold` 的覆盖层宿主内由 `show` 驱动。
-- ✅ 主题切换与持久化：旧主题设置页新增“Miuix 主题”入口；Miuix 设置页可在三套主题间切换，并提供“跟随系统 / 浅色 / 深色”三态与 Monet 开关。实测重启后保持；切换不丢业务数据。切换瞬间 NavHost 回到 `home`（Composition 子树切换导致），已在限制中说明。
-- ✅ 公共适配层：60 个文件、381 处 Material3 基础组件 import 改由 `ui/miuix/MiuixAdapters.kt` 按 `LocalUiStyle` 分发；旧两套主题继续渲染原 Material3 实现，Miuix 分支渲染 Miuix 组件或 Miuix 风格自封装。
-- ✅ 完成代表性页面重构：首页、船坞页、设置页、啾信会话列表/空聊天/顶栏、验证对话框/底部面板、语音播放条；其余页面通过适配层与 `MaterialTheme`→Miuix 颜色/字级桥接获得统一主题。
-- ✅ 实机回归（4 个旧主题象限各抽 6 条路由做定量对比，共 42 张回归重拍，另保留完整基线 137 张）：除设置页新增入口行、动态题面/时间等动态内容外，旧两套主题与基线保持像素级一致或差异极小。数值见第 8.3 节。
-- ✅ **路由族截图矩阵 40/40 已补齐**：Miuix 浅色默认字号 40/40、深色默认字号 40/40、浅色 1.3× 40/40、深色 1.3× 40/40；四套总览联系表已逐张检查（见第 9 节）。其中 `gameimport/view` 与 `live2d/view` 只覆盖“资源/模型不存在”错误态，学生/星原参数页用占位链接覆盖了加载/错误态，真实在线成功态仍需按第 10 节说明另行验证。
-- ⚠️ **尚未覆盖真实在线数据的全部状态**：部分二级页面仍是“旧布局 + Miuix 组件/调色/字级适配”，不是逐页重新排版的设计稿；AI 成功对话、Shizuku 导入成功、真实 Live2D/Spine 查看器、TalkBack/IME/release 等仍未验证，详见第 10 节。
+- **版本**：Maven Central `maven-metadata.xml` 与 GitHub Releases 均显示最新为 **0.9.5-rc06**（2026-12-10 发布；`latest=0.9.5-rc06`、`release=0.9.5-rc06`），**0.9.5 正式版尚未发布**。因此按要求固定最新 RC，而不是正式版。
+- 所有直接使用的 Miuix 模块统一是 **`0.9.5-rc06`**：`miuix-ui`、`miuix-preference`、`miuix-glass`、`miuix-material`、`miuix-icons-symbol`、`miuix-blur`（第六项本轮改为显式声明，因为 AppRoot 直接 import `blur.*`）。`version.ref = "miuix"` 是唯一版本源，没有动态版本。
+- **升级适配已作为独立提交保存**：`108e317 build(miuix): 升级 Miuix 0.9.5-rc06 与工具链（Kotlin 2.5.0 / AGP 9.5.3 / Gradle 9.9.3 / JDK 21 / compileSdk 37.2）`。本轮所有 UI 优化在其后，未把版本升级和视觉改造混成一个提交。
+- **本轮已实现**：官方 `miuix-glass` 的 `GlassNavigationBar` 悬浮底栏；`layerBackdrop` 录制页面内容、底栏放在录制层外；真实可滚动的“功能中心”由底部 sheet 提升为一级页面；设置页重排与危险操作确认；“档案切换按钮”提升为独立页面；全链路 `MiuixIcons.Symbol` 语义映射；搜索提交/筛选计数无障碍/诊断副作用修复；API<33/`backdrop=null` 降级分支在 API 35 模拟器用 debug 开关实际跑过。
+- **验证范围**：最终 APK 构建成功、安装成功；截图矩阵覆盖 33 条可自动直达的路由（浅/深 × 默认/1.3× 共 132 张），另有核心页面与状态截图；底栏拖动录屏并抽帧检查；API 35 的玻璃与降级分支均截图。没有完成全量状态/真实在线数据/老主题像素回归，见第 8、9 节。
 
-## 2. 技术栈与兼容性决策
+## 2. 版本确定与逐版变更阅读
 
-### 2.1 现状技术栈
+### 2.1 目标版本
 
-| 维度 | 结论 | 证据 |
-|---|---|---|
-| UI | 单 Activity、Jetpack Compose；存在 XML 资源/主题但与页面无关；无 View 页面 | `MainActivity.kt`、`AppRoot.kt`、`app/src/main/res/layout` 仅旧资源 |
-| Kotlin / AGP / Gradle | AGP **9.1.1**（内置 Kotlin 编译器 2.2.10）、Gradle wrapper **9.8.0**；`libs.versions.toml` 中 compose-compiler 2.1.10，但实际由 AGP 内置 Kotlin 2.2.10 编译 | `gradle/libs.versions.toml`、`gradle/wrapper/gradle-wrapper.properties`、`:app:dependencies` |
-| Compose / Material3 | Compose BOM 2026.02.00；改造前 runtime/ui/foundation **1.10.3**、material3 **1.4.0**；改造后 Compose 1.10.5、material3 1.4.0 | `.work_tmp/deps_before.txt` / `deps_after.txt` |
-| SDK | minSdk **24**、targetSdk **35**；改造前 compileSdk 36 → 改造后 **37**（Miuix 0.9.0 AAR 元数据硬性要求） | `app/build.gradle.kts` |
-| 导航 | Navigation-Compose 2.9.7，单 `NavHost`，40 条 `composable` 路由；无 dialog/bottomSheet 目的地，弹层均为页面内状态 | `ui/AppRoot.kt`、`docs/miuix/inventory.md §1.2` |
-| 架构 | Hilt + MVVM（StateFlow）+ Room + DataStore + Coil；`ui/theme` 中有 `AppColors/AppTypography/AppSpacing` 和 `LocalUiStyle/LocalIsDark/LocalIsWatch/LocalSemanticColors` | `ui/theme/*` |
-| 旧主题切换 | `UiStyle { COMMAND_CENTER, CLASSIC }` 存 DataStore `ui_style`；`BlyyTheme` 包 `MaterialTheme`；深浅靠 `force_dark_theme` 布尔 + 系统深色；动态取色靠 `dynamic_color_enabled` 布尔 | `UiStyle.kt`、`Theme.kt`、`PlayerSettingsDataStore.kt`、`MainActivity.kt` |
-
-### 2.2 为什么固定 0.9.0 而不是 0.9.5-rc06
-
-用隔离工程 `.work_tmp/compat`（不改本项目依赖）验证了当前 AGP/Gradle 对 Miuix 的编译能力：
-
-| 版本 | 编译探针/依赖结论 | 选用 |
-|---|---|---|
-| **0.9.0** | Kotlin metadata **2.3.0**，项目内置 Kotlin 2.2.10 可读取；依赖 JetBrains Compose foundation **1.10.3**，与项目原本的 1.10.3 同代；探针 `BUILD SUCCESSFUL` | ✅ **固定为此版** |
-| 0.9.1 | 可编译，但把 foundation 抬到 1.11.0，旧主题被动升级面更大 | 未选 |
-| 0.9.2 / 0.9.3 / 0.9.4 | POM 为 Kotlin 2.4.x，metadata 高于当前编译器上限（2.3.0） | 不可用 |
-| 0.9.5-rc06 | 探针报 `metadata is 2.5.0, expected 2.2.0`（`miuix-core/ui/preference/icons` 全部不兼容）；升级到 Kotlin 2.5 / CMP 1.13 属于重大工具链升级 | 未选，不触发大版本升级门禁 |
-
-**版本与源码证据**：`gradle/libs.versions.toml` 中 `miuix = "0.9.0"`；上游 tag `v0.9.0` 源码解压在 `.work_tmp/miuix090`（不提交），规范与路径/行号见 `docs/miuix/design-spec.md`。0.9.0 的模块名与 API 同 rc06 有差异（如 `miuix-icons` 而非 `miuix-icons-symbol`、无 `MiuixIcons.Symbol`、`miuix-blur/glass/nav` 不存在），本实现全部按 0.9.0 源码编写，未引用 rc06 API。
-
-**兼容性代价**：
-
-1. Miuix 0.9.0 AAR 要求 `compileSdk >= 37`；项目从 36 提到 37，使用已安装的 `android-37.0` 平台，`targetSdk` 仍是 35，不改变运行时 API 契约。不属于大版本工具链升级，故未停下等待确认。
-2. Miuix 0.9.0 把项目 Compose runtime/ui/foundation/animation 从 1.10.3 被动解析到 **1.10.5**（patch），`kotlin-stdlib` 从 2.3.0 到 2.3.20；Material3 保持 1.4.0。已按“依赖被动升级后重截图对照”要求做四象限回归（第 8.3 节）。
-
-## 3. 工作清单与进度
-
-| 阶段 | 事项 | 状态 | 说明 |
-|---|---|---|---|
-| 第一 | 技术栈/导航/主题机制盘点 | ✅ | 见第 2 节 |
-| 第一 | 全量页面、弹层、菜单、Toast/Snackbar、启动页、小组件、状态清单 | ✅ | `docs/miuix/inventory.md`（40 路由、58 模态调用点、87 处 Toast、30 个组件文件、28 条诊断） |
-| 第一 | 引入依赖前截旧两套主题基线（浅/深） | ✅（部分路由） | `docs/miuix/baseline/` 137 张；28 条安全路由 ×4 象限 + 参数路由/错误态；未含需真实数据的查看器路由，见第 9 节 |
-| 第二 | 阅读 0.9.0 README/docs/example/源码并整理规范、映射 | ✅ | `docs/miuix/design-spec.md`（585 行，293 处路径/行号核对） |
-| 第三 | 逐页 UI/UX 静态诊断 | ✅ | `docs/miuix/inventory.md §7`（UX-01～28）；修复项见第 7 节 |
-| 第四 | 主题定义、三主题切换与持久化 | ✅ | `UiStyle.MIUIX`、`MiuixAppearanceMode`、DataStore key `miuix_appearance_mode` |
-| 第四 | 公共组件适配/重构 | ✅（Miuix 分支） | `MiuixAdapters.kt`、`MiuixComponents.kt` 及共享 `Blyy*` 的 MIUIX 分支 |
-| 第四 | 代表页面（首页/设置/船坞）实机确认 | ✅ | 浅/深/Monet/切主题/1.3× 截图与 logcat 检查 |
-| 第四 | 其余页面走查与修正 | ✅ 路由族覆盖；⚠️ 真实状态部分 | 浅色/深色默认与 1.3× 均为 40/40 路由族截图；缺真实在线/权限成功态；部分页面仅主题化未重新排版 |
-| 验收 | debug 编译/安装/无崩溃走查 | ✅（已走查范围） | `assembleDebug` 多次成功；最终 logcat 无应用 FATAL；未跑 release/R8 |
-| 验收 | 1.3× 字体全页面无截断/重叠 | ✅ 已走查范围 / ⚠️ 状态有限 | 1.3× 浅/深各 40/40 路由族截图与两套 40 张联系表逐张检查；已覆盖状态未见控件重叠/按钮裁切，滚动视口外内容按正常滚动处理；真实在线成功态未覆盖 |
-| 验收 | Miuix UI 层无硬编码颜色 | ✅（新增层） | `ui/miuix/*` 与 `MiuixSettingsScreen.kt` 无 `Color(0x...)`；唯一命中是 `MiuixComponents.kt` 注释；`Theme.kt` 的新分支只取 Miuix 角色 |
-
-## 4. 现状清单摘要
-
-完整清单见 `docs/miuix/inventory.md`，这里只列影响实现的要点：
-
-- **40 条路由**：主 Tab `home/gallery`；档案详情 `voice/…`、`gallery/{shipName}`、`student_*`、`azur_*`、`ship_detail/…`；游戏化 `guess_*`、`my_scores`；秘书舰 5 页 + SD 资源库；Live2D 库/查看器；游戏资源导入/查看器；啾信 4 页；工具页 About/Settings/Backup/AppIcon/ImageCropper/Assistant*/Watermark*/Birthday。
-- **模态**：统一封装 `BlyyConfirmDialog` 18、`BlyyFormDialog` 15、`BlyyBottomSheet` 13；直接 `ModalBottomSheet` 9（Live2D/游戏导入/水印/语音播放器/设置归档等）；直接 `androidx.compose.ui.window.Dialog` 3（Juus 部分面板）。统一封装调用点在 Miuix 下进入 `OverlayDialog` / `OverlayBottomSheet`；直接 `ModalBottomSheet` 经适配层 `BlyyModalBottomSheet` 进入同一宿主。
-- **反馈**：Toast 87 处/22 文件；`BlyySnackbarHost` 封装 + WatermarkEditor 原生 SnackbarHost；Media3 前台通知、悬浮窗、3 个 Glance 小组件、启动页继续沿用原业务/系统实现。
-- **已有状态**：加载/空/错误/禁用均有，但分散；本次未改业务状态机，只在 Miuix 分支统一了公共 `BlyyLoadingState / BlyyEmptyState / BlyyErrorState / BlyyStateScaffold` 的样式与部分页面外壳。
-
-## 5. Miuix 0.9.0 设计规范摘要
-
-完整表与 0.9.0 源码行号见 `docs/miuix/design-spec.md`。实现采用的核心约束：
-
-| 主题项 | 采用规则 | 0.9.0 依据/落地 |
-|---|---|---|
-| 颜色 | 静态用官方 `lightColorScheme()` / `darkColorScheme()`；动态取色用 `ThemeController` 的 `MonetLight/MonetDark` 且 `keyColor=null`（系统壁纸），API<31 或关闭开关时回 Light/Dark | `theme/ThemeController.kt`、`theme/Colors.kt`；`ui/theme/Theme.kt` |
-| 页面/卡片底色 | 页面/顶栏/底栏用 `surface`（静态亮 #F7F7F7、静态暗 #000），卡片用 `surfaceContainer`（静态亮 #FFF、静态暗 #242424），确保静态配色下也有分组层次 | `Colors.kt`；`MiuixComponents.kt` 的 `MiuixScreenBackground/MiuixTopBar` |
-| 字体层级 | `title1 32 / title2 24 / title3 20 / title4 18 / body1 16 / body2 14 / footnote1 13 / footnote2 11 / main 17 / button 17`；旧字号按相近档映射到 Miuix textStyles，行高/字距取 Miuix | `theme/TextStyles.kt`；`MiuixAdapters.kt miuixTextStyle` |
-| 圆角/间距 | 卡片 16dp、顶栏/底栏 48dp 触控、大按钮圆角 16dp、弹层 24dp（`OverlayBottomSheet` 0.9.0 默认 28dp，本实现统一设 24dp 对齐页面卡片语言）、页面左右 12dp 组边距、组间 12dp | `basic/Card.kt`、`basic/Button.kt`、`overlay/OverlayBottomSheet.kt`；`MiuixComponents.kt` |
-| 分组设置 | `SmallTitle` 在 `Card` 外；`Card` 内用 `SwitchPreference / ArrowPreference / RadioButtonPreference / OverlayDropdownPreference / BasicComponent`；一卡多行，不再「每行一张卡」 | `example/.../SettingsPage.kt`、`miuix-preference/...`；`MiuixSettingsScreen.kt`、`MiuixSectionPanel` |
-| 顶栏/底栏/insets | 每页 `SmallTopAppBar`（含状态栏安全区、背景延伸到状态栏）；根 `Scaffold` `contentWindowInsets=0` 只负责底栏占位；底栏 `NavigationBar` 自带导航栏 inset；`Overlay*` 只在根 `Scaffold` 内组合 | `basic/Scaffold.kt`、`basic/TopAppBar.kt`、`basic/NavigationBar.kt`；`AppRoot.kt`、`MiuixComponents.kt` |
-| 弹层 | `OverlayDialog(show=…)` / `OverlayBottomSheet(show=…)` 始终以 boolean 驱动，关闭用 `onDismissRequest → show=false → onDismissFinished` 触发回调；不把 `Overlay*` 包进 `if(show)` | `overlay/OverlayDialog.kt`、`overlay/OverlayBottomSheet.kt`；`BlyyDialog.kt`、`MiuixAdapters.kt`、`MiuixComponents.kt` |
-| 按压/动效 | 使用 Miuix `MiuixIndication`、`Button`/`Card` 的 Sink 反馈、`MiuixIndication` 替代旧自定义组件的 Material ripple（`blyyRipple` 在 MIUIX 返回 `LocalIndication.current`）；首页 Miuix 去掉旧 AGSL 流体/粒子常驻动画，列表卡用 `decorativeAnimation=false` | `utils/MiuixIndication.kt`、`utils/PressFeedback.kt`；`MiuixAdapters.kt`、`MiuixHomeScreen.kt` |
-
-## 6. 现有组件 → Miuix 0.9.0 映射
-
-（详细全表见 `docs/miuix/design-spec.md §7`；以下为实现实际使用的映射。）
-
-| 现有组件/API | Miuix 0.9.0 实现 | 说明 |
-|---|---|---|
-| `BlyyScreenScaffold` / 根壳 | `MiuixScreenBackground` + `SmallTopAppBar` + 根 `Scaffold` / `NavigationBar` | insets 由顶栏/底栏处理，根内容不重复 |
-| `BlyyTopBar` | `SmallTopAppBar(title, subtitle, navigationIcon, actions)` | 返回/菜单按钮补 48dp；标题居中 |
-| `ModernNavigationBar` | `NavigationBar + NavigationBarItem`（后宅/船坞/菜单） | Miuix 下多一个“菜单”入口；旧壳保留 |
-| `ModernDrawerSheet` | `OverlayBottomSheet + SmallTitle + Card + BasicComponent` | 共用 `drawerMenuItems()` 数据，不复制菜单定义 |
-| `BlyyPanel` / `BlyyCard` | `Surface(shape=16dp, color=surfaceContainer)` / `Card(cornerRadius=16dp, insideMargin)` | 去 HUD 渐变/描边/切角 |
-| `BlyyButton` / `BlyyPrimaryButton` / `BlyySecondaryButton` | `Button(buttonColorsPrimary / secondaryContainer, minHeight=48dp, cornerRadius=16dp)` | 文本溢出省略；保留 enabled |
-| Material `Button` / `TextButton` / `FilledTonalButton` / `OutlinedButton` | 适配层 `BlyyButton…` → Miuix `Button` | Miuix `TextButton` 仅支持 String，不支持带图标的任意内容；用透明底 `Button` 封装 |
-| `IconButton` / `Icon` | Miuix `IconButton`（最小 48dp）/ `Icon` | 图标资产仍用现有 `ImageVector`；Miuix 扩展图标用于返回/菜单/搜索/筛选等 Chrome |
-| `Text` | `MiuixText` + `miuixTextStyle/miuixTone` | 保留 maxLines/overflow/对齐；语义色从旧角色映射到 Miuix 当前角色 |
-| `Surface` / `Card` | Miuix `Surface` / `Card` | 旧主题仍走 Material3；原 alpha 保留 |
-| `Switch` / `Checkbox` / `Slider` | Miuix `Switch` / `Checkbox` / `Slider` | 忽略旧 `SwitchDefaults` 等颜色，统一 Miuix 配色 |
-| `CircularProgressIndicator` / `LinearProgressIndicator` | Miuix 同名组件 | 进度/不确定态按 overload 分发 |
-| `FilterChip` / `AssistChip` | 自封装 `Surface + Row` 胶囊（48dp 最小高度） | 0.9.0 无 Chip 组件；颜色用 `primary/onPrimary` 或 `surfaceContainerHigh/onSurface` |
-| `DropdownMenu` / `DropdownMenuItem` | `OverlayListPopup` + `Surface` + `BasicComponent` | 0.9.0 菜单 API 与 rc06 不同；文字槽位用 composable lambda |
-| `AlertDialog` / `BlyyConfirmDialog` / `BlyyFormDialog` / `BlyyDialog` / `BlyyBottomSheet` | `OverlayDialog` / `OverlayBottomSheet` | 统一标题/正文/48dp 按钮；FormDialog 内容区 `heightIn(max=140dp).verticalScroll`，按钮固定底部防横屏裁切 |
-| `ModalBottomSheet`（直接调用） | `BlyyModalBottomSheet` 适配层 → `OverlayBottomSheet` | 原 `sheetState` 旧主题沿用；Miuix 不创建 Material 弹层 |
-| `OutlinedTextField` / `StableOutlinedTextField` / `BlyyTextField` | `BlyyTextField` 在 Miuix 用官方 `TextField`；带 composable 插槽的 `OutlinedTextField` 用 `BasicTextField + Miuix Surface/颜色/字级/12dp 圆角` 自封装 | 官方 0.9.0 TextField 无 composable label/placeholder 槽；自封装在 `BlyyOutlinedTextField` |
-| `SnackbarHost` / `BlyySnackbarHost` | 保留 Material `SnackbarHostState` 作为状态载体，Miuix 分支用 `MiuixSurface` 自绘 Snackbar + 定时/动作分发 | 仅状态类复用，不渲染 Material 组件 |
-| `TabRow`（`BlyyTabRow` / 画廊档案切换） | `TabRow(tabs, selectedTabIndex, onTabSelected)` | Miuix 0.9.0 TabRow 只接收 `List<String>` |
-| 分段控件 `BlyySegmentedControl` | 自封装 `Surface + Row`（48dp 高、primary 选中、12dp 圆角） | 0.9.0 无 SegmentedButton |
-| `BlyySearchBar` / 画廊搜索 | `MiuixSearchBar`（`Surface + BasicTextField + IconButton`） | 建议/历史在 Miuix 画廊搜索框中按文本实时展示建议列表 |
-| `BlyySettingsRow` / `BlyyListItem` | `SwitchPreference` / `BasicComponent`（组内无重复卡片；`LocalMiuixGrouped`） | 行高≥56dp，图标徽章 36dp/圆角 11dp |
-| 空/错/载/成功 | `MiuixEmptyState / MiuixErrorState / MiuixLoadingState` | 使用 Miuix 图标、颜色、圆角与 48dp 按钮 |
-| 自定义领域组件（ShipCard、语音播放条、头像/立绘、Live2D/Spine、聊天气泡等） | 保留自绘；Miuix 下通过颜色桥接/局部改成 `surfaceContainer` 等 | 0.9.0 无对应组件；详见第 10 节未完全重构项 |
-
-## 7. UI/UX 诊断与处理结果
-
-### 7.1 本次已修复/改善（Miuix 主题内，不改变旧主题行为）
-
-| 编号 | 位置/问题 | 处理 |
-|---|---|---|
-| M-01 | 原抽屉只能从左边缘滑出，且 Home 顶栏菜单入口在船坞页不可达 | Miuix 底栏改为后宅/船坞/菜单两项+菜单入口；菜单用分组 `OverlayBottomSheet`，从首页和船坞都可达 |
-| M-02 | 原顶栏未统一消费状态栏 inset；全屏/切页时易与系统栏重叠（inventory UX-01） | Miuix 每页 `SmallTopAppBar` 负责状态栏；根 Scaffold 清零 inset，避免重复；`BlyyScreenScaffold` 不再手动 `statusBarsPadding` |
-| M-03 | 旧 Home/Gallery 网格被底栏遮挡（inventory UX-02 / 旧审计 P1-01、P2-07） | 根 Scaffold 用 `innerPadding` 为底栏预留高度；Miuix Gallery 底 padding 8dp；Home 空态/CTA 在底栏上方完整可见 |
-| M-04 | 旧设置页 HUD 多卡片、主题选择只有二选一开关 | Miuix 设置页重排为 `SmallTitle + 分组 Card + Preference`；三主题单选 + 三态深浅色下拉 + Monet/Switch；48dp 触控；1.3× 自动换行 |
-| M-05 | 旧 10～12sp 文案在 Miuix 中对比/层级弱 | 适配字级映射：正文≥14sp/脚注 13sp、最小 11sp；列表/设置行标题 17sp Miuix `headline1`（Medium），可换行 |
-| M-06 | 旧自定义组件仍用 Material ripple；Miuix 下混入旧反馈 | `blyyRipple()`：MIUIX 返回 Miuix 注入的 `LocalIndication`，旧主题保留 Material ripple |
-| M-07 | 船坞 6 列横屏下标签竖排换行（旧审计 P3-11） | Miuix 普通字号 5 列（min 148dp）；1.3× 自动降 4 列（min 172dp），长舰名完整显示；测试截图见 `miuix_light_font13_gallery.png` |
-| M-08 | 船坞筛选是否激活只看数字颜色，触控 40dp 左右 | 改为 48dp 高 Miuix Surface 筛选按钮；未激活显示“筛选”，激活显示计数且用 primary/onPrimary 对比 |
-| M-09 | 档案切换表单在横屏被弹窗裁切，底部按钮不可见（本次实机发现） | `ArchiveSwitcherSettingsDialog` Miuix 改为 `MiuixArchiveSwitcherSheet` 底部面板（3 行+按钮全显示）；通用 `BlyyFormDialog` 增加可滚动内容区+固定按钮，避免再次裁切 |
-| M-10 | 语音播放条浅色/深色下背景为旧半透明玻璃，歌词透出导致文字重叠（实机发现 `voice_qiye`） | Miuix 下 `ExpandedPlayerBar` 使用不透明 `surfaceContainer` + `onSurfaceContainer` + 8dp 阴影；重拍浅/深语音页确认无透字 |
-| M-11 | 啾信会话列表整屏亮青渐变+56dp 旧风格侧栏，与其余 Miuix 页割裂 | 保留 ViewModel/操作，Miuix 分支改为纯色背景、68dp 导航 rail、Miuix `BlyyTopBar`、Miuix 空态；空聊天页与聊天顶栏同步适配 |
-| M-12 | 首页 HUD 空态动画叠四层+CTA 进入底栏 | Miuix 首页移除 AGSL/粒子运行时常驻，使用 Miuix 空态/下拉刷新/错误条；CTA 完整可点 |
-| M-13 | Miuix 静态配色下白卡片落在白背景上，分组不可辨（实机发现） | 页面/顶栏/底栏改用 `surface`，卡片用 `surfaceContainer`；弹层背景改 `surface`；静态亮/暗与 Monet 下都能看出卡片边界 |
-| M-14 | 旧设置页无法进入第三主题 | 旧两套设置页“界面风格”分区新增一张“Miuix 主题”卡片入口（旧主题唯一主动外观改动，也是基线差异来源） |
-| M-15 | 主题模式只有“强制深色 / 跟随系统”，无法显式浅色 | Miuix 新偏好 `MiuixAppearanceMode { SYSTEM, LIGHT, DARK }` + DataStore key；Miuix 设置下拉三选；实测系统深色下选浅色仍保持浅色、跟随系统能随系统切换 |
-| M-16 | Miuix 调色桥把旧 `colorScheme.tertiary` 映射到浅色 `tertiaryContainer`，导致啾信配置统计/图标（“0 预设”“舰娘预设”等）在 1.3× 浅色下近乎不可见 | 颜色桥与 `miuixTone` 将旧 `tertiary` 映射为 `onTertiaryContainer`（可见强调色），`tertiaryContainer` 保持容器色；重拍 1.3× `jiuxin_config` 后统计胶囊和图标对比清晰（`docs/miuix/shots/font13/miuix_light_font13_jiuxin_config.png`） |
-| M-17 | 深色 Monet 下 `MiuixErrorState` 的警告图标用 `error`（偏暗红），落在深红错误卡片上辨识度低 | 错误卡片内图标统一改 `onErrorContainer`，与正文同色；重拍深色语音/图集错误态（默认与 1.3×） |
-
-### 7.2 已记录、未顺手修复的功能性问题（按约束只报告）
-
-来自 `docs/miuix/inventory.md §7`（本次未修改其业务逻辑）：
-
-- **P1** `StudentGalleryScreen` 错误态 `onRetry = onBack`：学生/星原图集加载失败点“重试”实际返回上一页。
-- **P1** `VoiceScreen` 创建了 `SnackbarHostState` 并调用 `showSnackbar`，但 `Scaffold` 未传 `snackbarHost`，播放错误反馈被吞。
-- **P2** `JiuxinConfigScreen` 分区详情是页面内状态切换，系统返回直接退出整页而非回主菜单。
-- **P2** 个人成绩/历史记录清空、SD 资源清空、诊断日志清空等危险操作缺少统一确认（其中清空诊断日志本次未改业务）。
-- **P2** `AssistantScreen` 缺配置时“去设置”只去通用设置页，不直达 `assistant_config`。
-- **健壮性（本次 Probe 发现）** `ImageCropperScreen` 在 `LaunchedEffect` 里调用 `contentResolver.openInputStream(imageUri)` 解码尺寸时没有捕获异常；本次用缺失的 FileProvider URI 探针触发了未捕获 `SecurityException`（FATAL）。正常相册选择/立绘源会带临时读取授权，补上有效 fixture 后页面工作正常；该异常捕获未改，按约束只记录。
-- 其他 UX-01～28 明细与“静态/需在线/API Key/Shizuku 无法实机验证”清单继续保留在 `docs/miuix/inventory.md`，实施时未改其业务代码。
-
-### 7.3 发现但本次未完成的 UI/UX 项（不写成已完成）
-
-- `SecretaryChibiOverlay` 的台词气泡靠右时可在横屏右缘被裁切（`miuix_dark_final_voice_qiye.png` 重拍前的即时截图中可见）；Miuix 播放条已修复，但小人气泡定位未改。
-- 啾信消息气泡、配置分区内部、部分卡片仍使用 `JuusColors/JuusPalette` 固定蓝/粉强调色；Miuix 下仅顶栏/会话列表/空态/通用输入与弹层切换为 Miuix 风格。
-- 多数二级工具页（About/Backup/Assistant/GameImport/Secretary*/Birthday/Guess*/Watermark*）的布局仍是旧自定义结构，通过适配层和颜色/字级桥获得 Miuix 配色/控件，但没有逐页做 Miuix 信息架构重排。
-- 无障碍：已把主要按钮/图标触控补到 48dp，但未做 TalkBack 逐页焦点走查，也未全量补 `contentDescription`。
-
-## 8. 验证记录
-
-### 8.1 构建与依赖
-
-- 最终命令：`./gradlew.bat :app:assembleDebug --console=plain` → **BUILD SUCCESSFUL**（`build17.log`，2026-12-25）。
-- 安装：`adb -s 127.0.0.1:5559 install -r app/build/outputs/apk/debug/app-debug.apk` → Success；未卸载、未清数据。
-- 依赖树前后保存在 `.work_tmp/deps_before.txt` / `.work_tmp/deps_after.txt`。根级变化：
-  - 新增 `top.yukonga.miuix.kmp:miuix-ui:0.9.0`、`miuix-preference:0.9.0`、`miuix-icons:0.9.0`；
-  - `androidx.compose.ui/ui-graphics/animation/ui-tooling-preview` 1.10.3→1.10.5（foundation/runtime 同步被动 1.10.5）；
-  - `org.jetbrains.kotlin:kotlin-stdlib` 2.3.0→2.3.20；
-  - `material3` 仍为 1.4.0；Navigation 2.9.7、Activity 1.12.4、Lifecycle 2.10.0、Hilt 2.59.2、Room 2.8.4 不变。
-- 基线截图在引入 Miuix 依赖 **之前** 完成（`baseline/` 时间 19:44～19:48，依赖/适配层修改从 ~19:54 之后开始）。
-
-### 8.2 实机日志与主题行为
-
-- 每次截图批次后检查 `adb -s 127.0.0.1:5559 logcat -d | grep -E 'FATAL EXCEPTION|AndroidRuntime: Process: com.azurlane.blyy'`：最终矩阵批次无应用崩溃记录；未捕获到应用 ANR。过程里仅一次无效 URI 探针触发上述 ImageCropper 未捕获 `SecurityException`（见 7.2），改用有效 fixture 后清日志重测正常。
-- 主题持久化：切到 Miuix 后多次 `force-stop`/重装 `-r` 仍为 Miuix；切到深色/浅色、关闭再开启 Monet 后重装/重启状态保持。
-- 三态验证：系统 `cmd uimode night yes` 时选“浅色”界面保持浅色；选“跟随系统”随系统深浅切换；选“深色”在系统浅色下保持深色（截图 `miuix_settings_dark.png` 等）。
-- 模式验证：Monet 开/关均实机看过；关闭时（`settings_now.png`/`miuix_light_final_settings.png` 前一轮）页面为 Miuix 静态蓝白；开启时遵循壁纸色板。
-- 1.3× 字体矩阵：`settings put system font_scale 1.3` 后分别在浅色、深色下走完 40 条路由族（`docs/miuix/shots/font13/` 与 `font13_dark/` 各 40 张，另有 `overview_light_font13.jpg`、`overview_dark_font13.jpg` 联系表）；Home 空态、Settings 卡片、Gallery 4 列（长舰名完整）、详情/配置/编辑器/工具页均逐张或联系表检查，未发现控件重叠、文字互相覆盖或按钮被裁；超出首屏的列表/表单卡片属于正常滚动。测试中发现的啾信配置低对比（M-16）、深色错误图标对比（M-17）已修复并重拍。测完已恢复 `font_scale=1.0`。
-- **系统设置已还原**：`accelerometer_rotation=1`、`user_rotation=0`、`wm user-rotation free`、`font_scale=1.0`、`cmd uimode night no`；最终应用停在 Miuix / 跟随系统 / 浅色 / Monet 开启。
-
-### 8.3 旧两套主题回归（与 baseline 像素对比）
-
-使用 Pillow 对同尺寸 PNG 计算 RGB 平均绝对差（0～255，越小越一致）。`bbox=None` 表示逐像素完全一致。`after/` 下另保留完整对照截图。
-
-| 象限 | 路由 | 平均差（0-255） | 结论 |
-|---|---|---|---|
-| Command Center / 浅色 | backup_restore、assistant、secretary_mode、birthday_calendar、live2d、guess_image | **0.000** | 完全一致 |
-| Command Center / 浅色 | about 0.002、gameimport 0.009、secretary_settings 0.015、assistant_config 0.020、gallery 0.028、guess_voice 0.835、home 2.011 | ≤2.011 | 动态内容/头像加载/粒子帧差；视觉一致 |
-| Command Center / 浅色 | settings | — | 唯一布局改动：新增“Miuix 主题”入口卡片；原控制项逻辑与外观保留 |
-| Classic / 浅色 | backup_restore、assistant、secretary_mode、birthday_calendar、live2d、about 0.002、gallery 0.007、gameimport 0.011、secretary_settings 0.018、assistant_config 0.028、home 0.041 | 0～0.041 | 几乎逐像素一致（home 仅误约 0.041，来自动态图标）；guess_image 差异来自题图加载状态 |
-| Classic / 浅色 | settings | — | 新增 Miuix 入口卡片（平均差 4.407，集中在新增行） |
-| Classic / 深色 | home、backup_restore、assistant | **0.000** | 完全一致；about 0.005、gallery 0.080；settings 仅新增入口 |
-| Command Center / 深色 | backup_restore、assistant | **0.000** | 完全一致；about 0.005、home 0.086、gallery 0.116；settings 仅新增入口（6.265） |
-
-说明：`guess_skill / guess_history / my_scores` 的改造前 baseline 因设备旋转为 720×1280 竖屏，而 after 为 1280×720 横屏，**未用于像素差计算**；仅确认可正常渲染。
-
-### 8.4 编译/运行中发现并修复的问题
-
-1. Miuix 0.9.0 要求 `compileSdk 37`（`checkDebugAarMetadata` 失败 → 调整为 37 后通过）。
-2. 适配层对 Material3 1.4.0 的 API 名称差异（`MenuItemColors`、`SelectableChipElevation/Colors`、`ButtonDefaults.textButtonColors`、Material3 `IconButton` 内容槽、`DropdownMenuItem` 的 composable `text` 槽、`ModalBottomSheetDefaults` 不再暴露旧形状/颜色常量）逐项按 jar 签名修正。
-3. `BlyyFormDialog` 在横屏下被 `OverlayDialog` 高度槽裁切（档案切换弹窗按钮不可见）→ 通用滚动内容区 + 档案切换改底部面板，重拍 `miuix_archive_sheet.png` 三行+按钮全部可见。
-4. 静态配色页面/卡片同色导致分组不可辨 → `surface` / `surfaceContainer` 分层。
-5. 语音播放条透字 → 不透明 `surfaceContainer`。
-
-## 9. 截图索引与覆盖
-
-全部截图位于 `docs/miuix/`：
-
-| 目录/文件 | 内容 |
+| 取证渠道 | 结果 |
 |---|---|
-| `docs/miuix/baseline/` | **137 张**引入依赖前基线：`command_{light,dark}_*`、`classic_{light,dark}_*` 安全路由 26 条 + 参数路由；另有 `current_*`、`sweep_*.json` 记录（部分动态最早帧已用稳定热启动重拍） |
-| `docs/miuix/shots/miuix_light_final_*.png` | **40 张**最终 Miuix 浅色（Monet 开启，跟随系统=浅色），覆盖全部 40 路由族；包括修复播放条后的 `voice_qiye`（含播放控制条）、Fixtures 生成的 `avatar_crop_qiye`/`image_cropper`、错误态 `gameimport_view_missing`/`live2d_view_missing`/`student_gallery_yihua`、占位链接的 `student_voice_yihua`/`azur_voice_peipei`/`azur_gallery_peipei` |
-| `docs/miuix/shots/miuix_dark_final_*.png` | **40 张**最终 Miuix 深色，覆盖全部 40 路由族（另有 1 张 `settings_top` 过程图） |
-| `docs/miuix/shots/font13/`、`font13_dark/` | 最终构建、**1.3× 字号**浅色 40 张 / 深色 40 张；各自带 `overview_*_font13.jpg` 联系表；另有 `docs/miuix/shots/miuix_light_font13_{home,settings,gallery}.png` 三张主屏单独保留 |
-| `docs/miuix/shots/overview_light_final.jpg` / `overview_dark_final.jpg` | 最终浅/深各 40 张的带标签联系表 |
-| `docs/miuix/shots/miuix_archive_sheet.png`、`miuix_dialog_archive.png` | 档案切换底部面板（最终）与旧窄弹窗对比（过程证据） |
-| `docs/miuix/compare_home_light.png`、`compare_settings_light.png`、`compare_settings_dark.png` | 改造前后并排对比图 |
-| `docs/miuix/after/after_{command,classic}_{light,dark}_*.png`、`sweep_*.json` | 旧主题回归重拍（42 张） |
+| Maven Central `top.yukonga.miuix.kmp:miuix-ui` [maven-metadata.xml](https://repo1.maven.org/maven2/top/yukonga/miuix/kmp/miuix-ui/maven-metadata.xml) | `<latest>0.9.5-rc06</latest>`、`<release>0.9.5-rc06</release>`；版本序列到 rc06 为止 |
+| GitHub [Releases](https://github.com/compose-miuix-ui/miuix/releases) API（前 8 条） | 最新 `v0.9.5-rc06`，`published_at=2026-12-10`，`prerelease=false`（项目仍将 RC 作为预发布语义，不当作正式版） |
+| 本地上游源码 | `.work_tmp/miuix-src`，tag `v0.9.5-rc06` / commit `5c732e1181e5d7d1d19b36fcd1c93fdc6cc5014e`；5 个代表文件 Git blob SHA-1 与 GitHub tag tree 一致（见版本审计文档） |
 
-**Miuix 最终覆盖：**
+### 2.2 从 0.9.1 到 rc06 对本项目有影响的变更
 
-- 浅色默认字号：**40/40** 路由族；深色默认字号：**40/40**；浅色 1.3×：**40/40**；深色 1.3×：**40/40**。
-- 三条曾缺的路由已用本地 Fixture 补齐：`image_cropper/{imageUri}` 与 `avatar_crop/...` 使用写入应用 `cache/watermark_camera` 的本地 PNG（经自有 FileProvider content URI 传入，截图后已删除 fixture）；`gameimport/view/painting/test?name=test` 覆盖“资源不存在或已被删除”错误态；`live2d/view/missing_model?name=missing` 覆盖“模型加载失败”错误态。它们**未覆盖真实资源/模型成功态**。
-- 档案 `gallery` 的 Student/Azur 切换态：最终矩阵只截默认 DOCK 列表；学生/星原的语音/图集参数路由用 `x` 占位链接，分别覆盖了加载空态或“加载失败/图集加载失败”错误态，不是正常在线数据成功态。
-- 1.3× 联系表检查结论：覆盖的 40 路由族内未见文字互相覆盖/按钮裁切；Gallery 自动 4 列保证长舰名完整；部分页面的次要文本在窄屏仍会自然换行（如 Settings 说明、卡片角色标签），属可读换行；长列表超出首屏后滚动。真实在线/鉴权成功态未包含在该结论内。
-- 弹窗：实机覆盖了 Miuix 画廊筛选底部面板、玩法菜单底部面板、档案切换底部面板、模式选择下拉、确认/表单弹层、模式选择等；未逐一打开其余 70+ 调用点。
-- 未覆盖的需真实数据/权限/外部能力状态见第 10 节及 `docs/miuix/inventory.md §8.2`。
+完整逐版 15 个版本、证据链接与源码行号见 [`docs/miuix/release-notes-0.9.1-rc06.md`](miuix/release-notes-0.9.1-rc06.md)。本轮实现实际用到的影响项：
 
-## 10. 未完成、未验证与已知限制
+- **0.9.1**：`miuix-shapes` 删除；`miuix-blur` 的 `textureBlur` 半径由 px 改成 dp（本项目未写自定义 blur 半径，无迁移）；`miuix-navigation3-ui` 后续演化成新运行时，不是 drop-in。
+- **0.9.2 / 0.9.3**：`miuix-blur` 的 minSdk 抬到 33（必须 `tools:overrideLibrary` + 运行时判断）；Snackbar 重做、TabRow 未选中描边/指示器吸附、按压改弹簧反馈——即使旧调用能编译，视觉也会变。本项目继续用 Miuix 组件自身的 rc06 版本；未继续维护 0.9.0 的旧 `MiuixIcons`/旧 shape 写法。
+- **0.9.4-rc01 / 0.9.4**：`miuix-nav` 取代旧 navigation3-ui（新 `NavKey`/`NavDisplay`/`rememberNavBackStack`，不是替换 artifact 即可）；`miuix-nav` 要求 JVM 21（本项目已设）。
+- **0.9.5-beta01**：新增 `miuix-glass`/`miuix-material`；`miuix-shader` 等移到 `material`，`miuix-glass-icons` 只是过渡模块；`MaxBlurRadius` 降为 100。
+- **0.9.5-rc03**：`miuix-icons-symbol` 取代过渡图标模块，**`miuix-icons` 删除**；必须换 `MiuixIcons.Symbol.*`。
+- **0.9.5-rc04**：Kotlin 2.5.0 / CMP 1.13.0 门槛定稿；按压/悬停/聚焦反馈强度分化。
+- **0.9.5-rc05**：Monet 动态色重写、surfaceContainerHigh/玻璃配色重排；即使不改代码，`MiuixTheme.colorScheme` 的颜色也会变，这是“能编译但外观改变”的一项，需重拍浅/深色对照。
+- **0.9.5-rc06**：统一 fixed/floating 导航栏底边距；`rememberLayerBackdrop` 移除 `onDraw`；修复 backdrop 采样到自身内容——直接影响玻璃底栏：必须把页面录制层与底栏分成兄弟节点，底栏不能放进 `.layerBackdrop`。
 
-1. **路由族截图矩阵已补齐，但状态维度未穷尽**：40 路由族 × 浅/深 × 默认/1.3× 已有 160 张最终证据（+联系表），但每条路由只覆盖一个代表性状态；在线成功态、鉴权失败、权限拒绝、导入中/导出中/取消、真实相机/相册、Shizuku 多阶段、AI 流式/群聊/记忆编辑、水印真实保存、备份恢复等状态未逐一拍照验证。`gameimport/view` 与 `live2d/view` 只有错误态截图。
-2. **部分页面只是“Miuix 化”而非重排**：About/Backup/Assistant/GameImport/Secretary*/Birthday/Guess*/Watermark*/MyScores 等沿用旧布局，经适配层渲染 Miuix 控件与 Miuix 静态/Monet 调色/字级；JUUS 消息气泡与配置内部仍保留部分固定蓝/粉色强调，非完全 Miuix 原生设计。1.3× 联系表中部分卡片标题/说明出现自然换行与滚动，不等同于每个真实数据长度都验证无省略。
-4. **未修复的功能性问题**：见第 7.2 节；按约束只报告不修改业务。其中旧 `VoiceScreen` Snackbar 未挂载、学生图集重试返回等仍可在旧主题或对应数据路径复现。
-5. **未实机验证的状态**：需 API Key/网络的 Ai 对话（消息气泡、流式、模型拉取、连接测试、错误重试）、Shizuku 扫描/导入/取消/导出、Live2D WebView/Spine GL 查看器、真实图片水印编辑/保存、SAF 备份恢复、系统相机/相册、启动器快捷方式/图标裁剪、通知/桌面小组件/悬浮窗跨应用行为、各输入法 IME、横竖屏所有组合、平板/折叠屏、TalkBack。
-6. **未跑 release/R8、单元测试/ lint 全套**；只验证了 `assembleDebug`、安装、inspect logcat 与截图。最终提交前建议跑 `:app:assembleRelease` 与 `:app:testDebugUnitTest`。
-7. **导航状态保持限制**：切换主题时因 `BlyyTheme` 的 Composition 树在旧/Miuix Provider 间切换，`rememberNavController` 重建，界面回到 `home`；ViewModel/DataStore/Room 数据不丢。若需保持当前子路由，需要在 Activity 层 hoist NavController 或统一根 Provider 形状，本次未做。
-8. **`docs/miuix/design-spec.md` / `inventory.md` 的引用基准**：来自并行静态审计，行号对应开始改造时的 `HEAD 23ccbab`；改造后的文件行号有位移，但结论已按最终源码复核。Miuix 源码检查在 `.work_tmp/miuix090` 本地副本，未提交上游源码。
+## 3. 升级与适配清单
 
-## 11. 关键文件索引
+| 项 | 升级前（0.9.0 基线） | 当前（已验证） |
+|---|---|---|
+| Miuix | 0.9.0，`miuix-ui/preference/icons` | **0.9.5-rc06**，六个显式模块同版本（见上） |
+| Kotlin | 2.3.x / 旧 toolchain | **2.5.0**（`libs.versions.toml`；app `jvmToolchain(21)`） |
+| AGP / Gradle | 旧版（基线报告 9.1.x / 9.8） | **AGP 9.5.3 / Gradle 9.9.3** |
+| compileSdk | 36→37 基线 | **37.2**（`release(37)` + `minorApiLevel=2`）；targetSdk 仍 **35**，**minSdk 仍 24，未提高** |
+| JDK | 旧 | 生成/消费字节码均 **21**（本机 PATH 的 java 17 由 Gradle toolchain 覆盖） |
+| miuix-blur | 传递依赖、未显式声明 | **显式 `miuix-blur:0.9.5-rc06`** |
+| Manifest | 旧无 override 会合并失败 | `uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur"`；`enableOnBackInvokedCallback="true"` |
+| 图标 | `miuix-icons`（旧四档） | `miuix-icons-symbol`，`MiuixIcons.Symbol` + `toImageVector()` |
+| 模糊 | 旧 blur API | `miuix-glass` `GlassNavigationBar` + `miuix-blur` `rememberLayerBackdrop/layerBackdrop` |
+| 模块改名 | navigation3-ui / shader 等 | 项目导航本来就用 AndroidX Navigation，无旧 navigation3-ui import；本项目未直接 import shader，glass/material 已按 rc06 用 |
 
-- 依赖/版本：`gradle/libs.versions.toml`、`app/build.gradle.kts`
-- 主题与偏好：`ui/theme/UiStyle.kt`、`ui/theme/Theme.kt`、`MainActivity.kt`、`data/local/PlayerSettingsDataStore.kt`、`viewmodel/SettingsViewModel.kt`
-- Miuix 层：`ui/miuix/MiuixAdapters.kt`、`MiuixComponents.kt`、`MiuixHomeScreen.kt`、`MiuixGalleryTopBar.kt`、`ui/screens/MiuixSettingsScreen.kt`
-- 壳层/页面接入：`ui/AppRoot.kt`、`ui/components/AppChrome.kt`、`BlyyComponents.kt`、`BlyyDesignSystem.kt`、`BlyyDialog.kt`、`BlyyListItem.kt`、`BlyyTextField.kt`、`ui/screens/SettingsScreen.kt`、`HomeScreen.kt`、`GalleryScreen.kt`、`gallery/GalleryTopBar.kt`、`ConversationListScreen.kt`、`screens/chat/ChatTopBar.kt`、`ChatPanels.kt`、`voice/VoicePlayerBar.kt`
-- 研究/审计：`docs/miuix/design-spec.md`、`docs/miuix/inventory.md`
+依赖升级带来、不能只靠“编译通过”忽略的差异：Snackbar/TabRow 的视觉参数、Monet 分色、文本/按钮/Checkbox 形状与按压反馈；本轮没有看到崩溃，但 **未做全状态视觉/功能等价比对**，详见第 9 节。升级后首个基础构建验证已在本轮之前提交并保留，当前最终 APK 再次编译成功；日志见 `.work_tmp/redesign_build4.log`（BUILD SUCCESSFUL，1m8s，增量；全量构建 `redesign_build3.log` 8m20s 也成功）。
 
-## 12. 复现验证命令
+## 4. Miuix 主题结构与导航改造
+
+### 4.1 一级页面结构
+
+改造前：底栏为 `NavigationBar`（默认 Miuix 普通底栏），只有“后宅/船坞”两个真实路由 + 一个 `selected=false` 的“菜单”伪 Nav 项打开可滚动的 `MiuixMenuSheet` 底部面板；采样层不存在，底栏占 Scaffold bottomBar。
+
+改造后（**仅 Miuix 分支**）：
+
+```text
+MiuixScaffold (contentWindowInsets=0，只作 overlay host)
+└─ Box(fillMaxSize)
+   ├─ Box(layerBackdrop(backdrop).background(surface))        ← 内容层/采样源
+   │   └─ shellBody(): NavHost + 共享页面业务
+   ├─ LocalMiuixBottomClearance（仅显示底栏的页面）
+   └─ MiuixRootNavigationBar = GlassNavigationBar               ← 兄弟节点，不进入采样层
+       ├─ 后宅 (home)   ── GlassNavigationItem[0]
+       ├─ 船坞 (gallery) ── GlassNavigationItem[1]（label 随档案类型变化）
+       └─ 菜单 (miuix_menu) ── GlassNavigationItem[2]（真实一级路由）
+```
+
+- 三个入口**都是真实路由**，`selectedIndex` 由当前路由算出；`navigateTopLevel` 统一 `popUpTo(start) + launchSingleTop + restoreState`，菜单不再是“选中永远 false 的按钮”。
+- 新文件 `ui/screens/MiuixMenuScreen.kt`：`BlyyScreenScaffold + LazyColumn + SmallTitle + Card + BasicComponent`，保留原 `drawerMenuItems()` 数据（娱乐/挑战/工具/系统四组全部 15 项），新增底部留白消费 `LocalMiuixBottomClearance`。旧 `MiuixMenuSheet` 函数保留在 `MiuixComponents.kt` 中供旧实现/审计参考，但 AppRoot 在 Miuix 下不再调用它；旧两套主题的 `ModernDrawerSheet` 原样保留。
+- 新文件 `ui/screens/MiuixArchiveSwitcherScreen.kt`：原 3 个自定义 `Surface+Row+Switch` 的 `MiuixArchiveSwitcherSheet` 独立成路由 `miuix_archive_switcher`，改用官方 `SwitchPreference`、复用同一 `SettingsViewModel` 的 `visibleArchiveTabs/setArchiveTabVisible/showAllArchiveTabs`；设置页入口改为导航回调。旧两套主题原来的 `ArchiveSwitcherSettingsDialog` 分支不动。
+- 页面统一同一个 `NavHost`/`NavController`，Manifest 已开启 `enableOnBackInvokedCallback`，返回/预测性返回由 AndroidX Navigation 统一处理；未再引入第二套导航 owner。**没有采用 miuix-nav 的理由**：当前 40 条 AndroidX 路由同时承载 Hilt scoped ViewModel、40 组参数、旧两套主题共享过渡和外部 `pendingNavRoute` 桥；`miuix-nav` 是另一套 `NavKey/NavBackStack` 单栈运行时，无法 drop-in，整树替换会影响另外两套主题并带来大面积回归。优先级放在底栏采样层/真实页面结构，导航 owner 暂保留 AndroidX；此项为取舍，不是声称 miuix-nav 不需要迁移成本。
+
+### 4.2 玻璃底栏细节
+
+- 使用官方 **`top.yukonga.miuix.kmp.glass.GlassNavigationBar`** 与 `GlassNavigationItem`，不手写 shader/折射。默认材质 `GlassNavigationBarDefaults.material()`、边框、阴影、指示器颜色均随 Miuix 浅/深/主题色。
+- **采样层正确**：`val backdrop = rememberLayerBackdrop()`；内容 `Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(MiuixTheme.colorScheme.surface)) { shellBody() }`；`GlassNavigationBar` 是同一个 Box 的下一个子节点（上层 overlay），不在录制层内。`backdrop` 只包含页面内容，不含底栏自己。
+- **内容延伸**：bottom bar 不再放 Scaffold `bottomBar` 槽，不把 `innerPadding` 应用到根内容；`Home`/`Gallery`/`Menu` 绘制到胶囊后方（`Gallery` 截图可见多列舰娘卡片从胶囊后透出并被折射、模糊）。底栏最大宽度 `420dp`、两边 24dp 内距、`defaultWindowInsetsPadding=true`，在 720p 横屏上形成悬浮胶囊，不是贴底整条。
+- **弹性 / 拖动 / 按压**：全部用官方 `GlassNavigationBar` 内置：选中指示器弹簧、`onSelect` 仅在抬起/键盘/无障碍激活触发，拖动只预览；按压时目标区域变暗、指示器变 pressedColor。实机从“后宅”横向拖到“菜单”700ms：录屏 `docs/miuix/redesign/glass_drag.mp4`，抽帧 `drag_frames/` 可见指示器从后宅位置移动、按压态、最终菜单选中并打开功能中心页面；未自写手势。
+- **避让**：新增 `LocalMiuixBottomClearance = 54dp + max(navigationBars inset, 24dp) + 16dp`；`MiuixHomeScreen` 网格 `contentPadding.bottom` / 空错载状态、`GalleryScreen` 网格/空错载 padding、`MiuixMenuScreen` 列表 bottom padding 消费。其他二级路由 `showBottomBar=false`，该值 0。底栏在 Gallery 滚动时仍用官方 `visible=false` 做收拢/模糊退场，不用 if 从组合树移除。
+- **API 33 降级**：manifest 保留 `overrideLibrary`；`AppRoot` 中 `glassBackdrop = if (SDK>=33 && !forceLegacy) backdrop else null`。API 35 模拟器将 debug-only `Settings.Global` 键 `blyy_debug_force_legacy_glass=1` 后强制走 `backdrop=null`，实机截图见 `docs/miuix/redesign/fallback/fallback_gallery_light.png`：胶囊变成不透明 `surfaceContainer` 实底、文字/图标清晰，无玻璃折射；真实 API<33 未额外启动低版本模拟器（本机只要求使用 5559，API 35），代码路径与官方 fallback 同一分支。
+- 底栏覆盖页无 FAB；Home/Gallery/Menu 无 Snackbar/FAB 遮挡风险。Voice/WatermarkEditor 的 Snackbar 只在其页面出现，而这些路由已隐藏底栏；未在这两个页面实际触发保存/播放错误验证 Snackbar 显示。
+
+## 5. 图标统一为 miuix-icons-symbol
+
+- 新增 `ui/miuix/MiuixSymbols.kt`：在 Miuix 渲染边界提供单一 `miuixSymbolFor(ImageVector)`，读取 `ImageVector.name` 的最后一段，`when` 到 `MiuixIcons.Symbol.<Name>.toImageVector()` 并缓存；**业务层/旧两套主题继续持有原 ImageVector，旧主题不经过该换算**。
+- 全量覆盖原 72 个文件、144 个语义图标基名（595 处引用）：本轮最后补齐 `Github、QueueMusic、Bedtime、VideoFile、Audiotrack、ChevronLeft、GTranslate、Translate、MoreVert、MusicOff、Pause、PlayCircleFilled、PushPin、Repeat、RepeatOne、Shuffle、SkipPrevious、StayCurrentPortrait` 等 18 个研究时未命中项，最终 `when` 147 个标签（含未使用别名）无重复；Miuix 渲染边界不再因已知旧图标走 `else -> icon`。
+- Miuix 专属文件直接引用清除：`MiuixComponents/Home/GalleryTopBar/Settings/Menu` 现仅用 `MiuixIcons.Symbol`；旧 Material icon import 仅存在于业务数据/旧主题层（如 `drawerMenuItems` 的定义），被适配边界消费时不直接渲染。
+- 无直接 1:1 等价的官方替代（**不手绘山寨矢量**）：`Stop→Pause`、`RepeatOne→Cycle`、`Shuffle→Merge`、`ArrowUpward/SwapVert→ArrowDown`、`Lightbulb/Bolt→Flashlight`、`CloudSync→AccountsSync`、`SwapHoriz→SwapSmallWindows`、`BrokenImage/ImageNotSupported→NoContent`、`BugReport→Report`、`Gavel/Block→Prohibit` 等。完整表、次数、入口、理由与下一轮需补矢量的优先项见 [`docs/miuix/icon-mapping.md`](miuix/icon-mapping.md)；文首“未接入 18”是研究快照，补记说明最终全部命中。
+- 纯图标按钮：`MiuixTopBar` 返回=“返回”、菜单=“菜单”；筛选按钮有“筛选/筛选，已启用 N 项”语义；搜索清除有“清除”描述；玻璃底栏每项有 label/contentDescription。装饰性图标仍 `contentDescription=null`；未做 TalkBack 全量焦点走查。
+
+## 6. 审查问题及处理结果
+
+完整静态审查（115 处 file:line，快照 19:10，早于本轮改动）见 [`docs/miuix/audit-rc06.md`](miuix/audit-rc06.md)。本轮可验证的处理如下：
+
+| 编号/来源 | 问题 | 处理状态 |
+|---|---|---|
+| P2-03 / P1-04 | 底栏“菜单”伪目的地、非真实采样、滚动隐藏导致重排 | **已改并实测**：GlassNavigationBar + 3 真实路由 + `miuix_menu` 新页面 + backdrop 兄弟层 + visible 动画 + 页面底部 clearance |
+| P1-02 | Miuix 设置页进入时诊断 refresh/Toast 双执行 | **已改**：`SettingsScreen` 拿到 uiStyle 后对 Miuix 早退，父层不再收集 diagnostics；`MiuixSettingsScreen` 独立执行一次 refresh/消息消费。未写单元测试计数，静态路径确认 |
+| P1-03 | 清空诊断日志无确认 | **已改**：`ArrowPreference` 只打开 `BlyyConfirmDialog`，破坏色、取消/清空双按钮，确认才调用原 `viewModel.clearDiagnostics()`；业务结果不变。实机未触发清空以保护已有数据 |
+| P2-08 | Monet 文案在低版本说谎 | **已改**：`monetSupported = SDK>=31`；标题改“Monet 动态取色”，不支持时禁用并显示官方静态配色说明。API 35 上实机开关/截图已见 |
+| P2-06 | 筛选按钮只剩数字，读屏没有动作；搜索提交回调丢失 | **已改**：筛选文案保留“筛选 N”并增加 `semantics.contentDescription`；`MiuixSearchBar` 加 `ImeAction.Search/onSearch` 并接回 Gallery `onSubmitSearch`（键盘提交路径静态实现；未用真实 IME 按键做日志断言） |
+| P1-09 | 旧图标/旧模块 | **已改**：图标映射全量覆盖 144 基名，Miuix 专属文件直接 Symbol；构建通过。语义替代 gap 见上 |
+| P2-05 / P1-10 / P1-01 / P1-05 / P1-07 / P1-08 等 | ShipCard/Voice/全屏图集仍 raw M3、啾信系统 Dialog 与固定色、颜色桥角色错配、StableOutlinedTextField 光标、Voice Snackbar 无宿主、稀有度白字对比度 | **未在本轮完成**（可作为下一轮，不在交付里写成已修）。其中输入光标、Voice Snackbar 是既有功能 bug，已在 6.2 记录报告 |
+| P1-06 官方 SearchBar | 自造搜索栏 vs 官方 `SearchBar/InputField` | **部分**：官方 InputField 自身也以兼容 BasicTextField 实现；本轮修了提交语义/清除按钮描述但保留自造胶囊。未迁官方 SearchBar，避免其 `expanded=false` 自动清空 query 改变 Gallery 结果 |
+| P2-07 | Toast 反馈仍散落 | **未全改**：Miuix Home/Gallery/设置仍用 Toast（业务结果与原主题一致），未建立根 Snackbar 全局服务 |
+| P2-01/P2-02 | Dialog 生命周期/140dp 限高、底/IME inset 双重消费 | **仅部分**：本轮新增确认弹窗继续用已有 `BlyyConfirmDialog`（show/pending/onDismissFinished 正确）；旧 FormDialog 限高与通用 sheet 双 inset 未重写 |
+| P2-04/P2-05 | 顶栏静态、无宽屏 rail、dp/颜色字面量四处重复 | **未完成**：本轮只在 Miuix 层新增 12dp gutter/48dp touch/54dp bar 等少量命名常量，尚未抽完整 metrics；宽屏仍是居中玻璃胶囊，无 rail |
+| P0-01 | 活跃 Miuix 路径仍直用 raw Material3 | **未完成**：Miuix 壳/设置/菜单/Home/Gallery顶栏已纯 Miuix 控件；ShipCard、Voice、部分图集页面仍直用 M3，见第 9 节 |
+| 硬编码颜色 | Miuix 新增层无 `Color(0x...)`，但业务领域组件/稀有度/立绘暗幕仍 `AppColors`/`Color.White` | **未完成全量清零**：旧主题不动的约束下不能顺手替换业务美术色；审计 P1-08 对比度仍未修。不能声称“Miuix 主题内无硬编码颜色”已达成 |
+
+### 6.1 本轮新增/改动的功能安全点
+
+- 清空诊断日志加确认，文案明确只删除崩溃记录/日志，不删除誓约、成绩、设置。
+- 新 `miuix_menu`、`miuix_archive_switcher` 只被 Miuix 调用；旧两套主题仍走原 drawer / archive sheet。
+- 显式新增 `miuix-blur` 版本约束，不抬高 minSdk。
+- `LocalMiuixBottomClearance` 仅在 Miuix 根壳提供，旧主题默认 0dp，不改变旧布局。
+
+### 6.2 尚未修复、仅报告的功能性 bug
+
+1. `StudentGalleryScreen` 错误态 `onRetry = onBack`（学生/星原图集加载失败点重试返回上一页）——本轮未动业务。
+2. `VoiceScreen` 创建 `SnackbarHostState` 并 `showSnackbar`，但 Miuix/旧 Scaffold 未挂宿主，播放错误反馈被吞——本轮未修，底栏隐藏不能替代该宿主。
+3. `StableOutlinedTextField` 在 Miuix 分支把 `TextFieldValue` 降为 `String` 后以光标末尾重建，中间插入/全选替换会跳光标——审计已定位，本轮未改（涉及配置/聊天输入）。
+4. `ImageCropperScreen` 的 `LaunchedEffect` 解码缺少异常捕获（历史探针发现缺少授权 URI 会 FATAL）——本轮未修。
+5. `JiuxinConfigScreen` 分区详情为页内状态，系统返回直接退出整页——未改。
+6. 个人成绩/SD 资源/诊断日志等危险操作原先缺少统一确认：仅本轮给 Miuix 诊断日志加确认，其余未改。
+
+## 7. 截图、录屏与证据索引
+
+目录：`docs/miuix/redesign/`
+
+| 路径 | 内容 | 是否实测 |
+|---|---|---|
+| `before/light/*.png`, `before/dark/*.png` | rc06 改造前 Miuix 浅/深基线 39 条路由各一份；其中 33 条为本轮重拍，`avatar_figure/student_voice/student_gallery/azur_voice/azur_gallery/avatar_crop` 因旧深链注入在该构建下会停留在上一页，改用上一轮 0.9.0 的最终截图作为改前证据（不冒充本轮重拍） | 是（来源分两类已在表说明） |
+| `after/light/*.png`, `after/dark/*.png` | **最终 APK** 33 条可自动直达路由的浅/深色截图 | 是；详见第 8 节矩阵与日志 |
+| `after/light_font13/*.png`, `after/dark_font13/*.png` | 同一最终 APK 在 `font_scale=1.3` 的浅/深色 33 路由矩阵 | 是；`redesign_after_light_font13_sheet.jpg` / `redesign_after_dark_font13_sheet.jpg` 联系表做逐张总览 |
+| `final/` | 最终安装后核心页面/状态：home/gallery/settings/menu/archive_switcher 浅/深/1.3，gallery/menu 滚动到底，fallback，弹窗等 | 是 |
+| `fallback/fallback_gallery_light.png` | debug-only 强制无 backdrop 的 API 35 降级分支 | 是（不等同真实 API<33 emulator UI，见 9） |
+| `glass_drag.mp4`, `drag_frames/*.jpg` | 玻璃底栏按压拖动 700ms 录屏与 2fps 抽帧（原速 60fps 1.45s） | 是；指示器移动/按压/最终选中已人工看帧 |
+| `*.jpg` 对比/联系表 | 改前改后并排或矩阵缩略图 | 是（由原始 PNG 生成） |
+| `oldtheme/` | Command Center / Classic 旧主题回归抽拍（浅色 home/gallery/settings，深色 home/settings）与 prior 并排图 | 是（部分回归，见 8.4） |
+| `docs/miuix/audit-rc06.md` | 115 处 file:line 静态审查 | 是（只读静态） |
+| `docs/miuix/icon-mapping.md` | 144 图标完整映射/缺口/候选/补记 | 是（研究+代码映射） |
+
+> 截图矩阵中的 `live2d_view_missing`、`gameimport_view_missing`、`student_*` 占位链接等只代表**错误态/占位加载态**，不是真实在线成功态。`image_cropper` 未纳入本轮自动矩阵（需要使用自有 FileProvider URI 的 fixture）。
+
+## 8. 本轮实际验证
+
+### 8.1 构建、安装、运行
+
+- 命令：`./gradlew.bat :app:assembleDebug --console=plain` → **BUILD SUCCESSFUL**（最终候选 `.work_tmp/redesign_build4.log`；全量 `redesign_build3.log` 也成功）。
+- 最终 APK：`app/build/outputs/apk/debug/app-debug.apk`；`adb -s 127.0.0.1:5559 install -r ...` → Success；未卸载、未清数据。
+- 设备：API **35**（Android 15），型号 `24031PN0DC`，1280×720，density 240，`adb connect 127.0.0.1:5559` 后实际设备序列号 `127.0.0.1:5559`（`emulator-5560` 也在列表但未操作）。
+- logcat：最终安装后清空；多轮矩阵/拖动/fallback/旧主题切换结束后检索 `FATAL EXCEPTION|AndroidRuntime: Process: com.azurlane.blyy|ANR in`，结果 **0 行**。**核心页、矩阵已跑范围无应用 FATAL/ANR**；force-stop 产生的 `libc Shutdown thread SIGSEGV` 是系统终止日志，不是应用进程 FATAL，未误报。证据见 `docs/miuix/redesign/final/logcat_fatal_check.txt`，最终构建日志见 `docs/miuix/redesign/final/build.log`。
+
+### 8.2 手动走查
+
+- **Home（浅/深/1.3）**：空态、CTA、玻璃底栏三入口、选中后宅；无遮挡；1.3 字号标题/正文不截断。
+- **Gallery（浅/深/1.3）**：1018 位数据、搜索/筛选/Tab、卡片延伸至玻璃底栏后并被折射；底栏选中船坞；1.3 下按钮文案完整；滚动到底/末项测试见下。
+- **Settings（浅/深/1.3）**：Miuix 分组卡、RadioButtonPreference、OverlayDropdownPreference、SwitchPreference、ArrowPreference；1.3 正常换行；无 bar（二级页）；Monet 开关在 API35 可用。
+- **Menu（新页面，浅/深/1.3）**：4 组、15 项完整；底部滚动至“关于”卡片完整在胶囊上方；ChevronForward 箭头替代旧的方框箭头。
+- **Archive Switcher（新页面，浅/深/1.3）**：3 个 SwitchPreference，说明/批量/完成；1.3 页面可滚动，按钮可达；UI dump 显示“全部显示”enabled=true 当星原未选，且 Switch 为 checkable/checked 正确。
+- **列表尾部**：在最终构建将 Gallery 滚动到 1018 位数据的最后一行，末行 3 张卡完整位于胶囊上方；Menu 滚到底“关于”完整位于胶囊上方，见 `final/gallery_bottom.png`、`final/menu_bottom.png`。
+- **玻璃拖动**：从后宅按压拖到菜单，录屏抽帧确认按下变暗、指示器弹性跟随、抬起后选中菜单并打开 `miuix_menu` 页面；未产生额外崩溃。
+- **深浅色**：系统 `cmd uimode night yes/no` 切换（Miuix 外观=跟随系统）；浅色表面/深色纯黑底、卡片与玻璃材质自动适配；Monet 开启状态来自已持久化数据，静态/动态角色用 `MiuixTheme.colorScheme` 不自写颜色。
+- **字体**：`settings put system font_scale 1.3`；结束后恢复 `1.0`。矩阵为浅/深各 33 张；见第 7 节。
+- **系统设置还原**：最终脚本恢复 `font_scale=1.0`、`cmd uimode night no`、`blyy_debug_force_legacy_glass=0`；当前模拟器停在浅色非 night。未改其他系统设置。
+
+### 8.3 最终截图矩阵结果
+
+- 自动矩阵脚本：`.work_tmp/capture_redesign.py` + `.work_tmp/redesign_routes.json`；除下列 6 条外，33 条路由浅/深/1.3 浅/1.3 深 **各 33 张**。
+- 6 条未在最终构建重拍：`avatar_figure_qiye`、`student_voice_yihua`、`student_gallery_yihua`、`azur_voice_peipei`、`azur_gallery_peipei`、`avatar_crop_qiye`。原因：`MainActivity` 一次性 `pendingNavRoute` 对这批自定义参数的 `startActivity --es ...` 注入在该模拟器/Task 状态下停留在上一页；改前旧矩阵也有同现象，后续用 force-stop/clear-task 仍未稳定导航，不能把停留画面当目标页。`image_cropper` 也因需要 FileProvider URI fixture 未纳入自动矩阵。它们未被声称“最终构建截图已验证”。
+- 其余 33 条截图均通过 `dumpsys window` focus 检查为 `com.azurlane.blyy/.MainActivity`；无 FATAL/ANR。截图文件详见 `after/light/manifest.json`、`after/dark/manifest.json`、两个 font13 目录同名 manifest。
+
+### 8.4 另外两套主题回归（部分）
+
+因为本轮主要改 Miuix 分支，但仍做了可执行的旧主题实测：在最终 APK 上分别切到 **Command Center / Classic**，浅色下截取 home/gallery/settings，深色下截取 home/settings，再切回 Miuix；结果保存在 `docs/miuix/redesign/oldtheme/`，并生成 `compare_light.jpg` / `compare_dark.jpg` 与上一轮 `docs/miuix/after` 的 0.9.0 基线并排。可见布局、HUD/经典卡片、底部导航与设置分区保持原样；差异集中在空态心形/光晕动画的瞬时帧、可切换的偏好开关状态以及首次加载内容，不是布局改版。全屏 RGB 平均绝对差（0–255，越小越接近）：Command light home 1.892/settings 0.660，Classic light home 4.446/settings 5.303；Command dark home 1.226/settings 0.791，Classic dark home 5.595/settings 7.025。**这些不是逐像素一致**；Classic 设置页差异包含 Dynamic/ForceDark 开关状态与渐变帧。Gallery dark 未截，未做全 39 路由四象限回归。切换完成后已恢复 Miuix / 浅色 / 1.0 字体，应用停在 home。
+
+## 9. 未完成 / 未验证 / 已知限制
+
+1. **老两套主题只完成了核心部分回归**：已实拍 Command/Classic 浅色 home/gallery/settings 与深色 home/settings，并和上一轮 `docs/miuix/after` 并排检查（见 8.4）；布局/导航/配色结构一致，但画面有动态空态帧和偏好状态差异，**没有做全 39 路由×浅深四象限逐像素回归**，也没有验证旧主题全部交互。不能把“核心页面目视一致”写成全量一致。本轮改动除 Hilt import、catalog 显式 blur、每条仅 Miuix 调用的新 route 外均在 `isMiuixUi()`/Miuix 专用文件内，另外 `SettingsScreen` 的 legacy 分支在早退之后逻辑保持原顺序。
+2. **raw M3 残留（审计 P0-01/P1-10 等）**：ShipCard 控件层、VoiceScreen/VoicePlayerBar、ShipGallery/StudentGallery、GalleryFilterSheets、ChatSheets 仍直接 Material3 或平台 Dialog；主壳/设置/菜单已 Miuix 原生，但这些领域页是部分适配。颜色桥 `Theme.kt` 取值仍被旧自定义组件消费，`MiuixAdapters.miuixTone` 角色歧义未重构。
+3. **硬编码颜色**：Miuix 新增文件未新增 `Color(0x...)`，但 `AppColors/AppTypography/AppSpacing/Color.White` 仍存在于 ShipCard/稀有度/立绘暗幕/旧业务组件；未清零，不能声称验收达成。
+4. **敏感/真实状态未覆盖**：AI 对话（API Key/流式/错误）、Shizuku 导入、真实在线成功态、Live2D WebView/Spine GL 查看器、图片水印真实编辑/保存、SAF 备份恢复、相机/相册、快捷方式/小组件/通知/悬浮窗、IME、TalkBack、横竖屏所有组合、平板/折叠屏、RTL、release/R8。
+5. **1.3 字号结论仅限自动矩阵与核心页**：33 条路由联系表目视未见控件重叠/截断（滚动视口外内容自然滚动）；真实长文案/在线数据/键盘弹起未测。
+6. **三键导航未实测**：本次模拟器处于手势导航（默认 bottom inset 已进 clearance 计算）；未切换 `navigation_mode` 到三键再截图，也未实际压测 cutout/caption。公式用 max(navInset,24dp)+54dp+16dp，但三键下仍需实测后才能宣称通过。
+7. **真实 API<33 设备未跑**：只跑了 API35 + debug 强制 `backdrop=null` 的同一降级分支，未启动 API24/31/32 模拟器；不能宣称低版本真机实测。
+8. **miuix-nav 未采用**：采用 AndroidX NavHost 统一方案并启用系统预测性返回；迁移理由见 4.1。未验证 miiuix-nav 路径（项目没引入）。预测性返回手势未逐页录屏。
+9. **弃用 API 未清零**：最终构建仍可能有 `MiuixAdapters` 的 `Slider(value)`、`BasicTextField(value)`/`VisualTransformation`、legacy `rememberModalBottomSheetState`、业务页的 `LocalClipboardManager`、旧 AutoMirrored 图标、ChatInputBar 的 BasicTextField 等编译告警；本轮新增处用 `@Suppress` 仅对官方兼容占位，不代表全量迁移完成。验收项“没有遗留弃用 API”未达成。
+10. **升级回归清单**：升级提交只做了编译与部分启动验证，未完成全量业务功能逐项对照；Snackbar/TabRow/Monet 观感差异（rc03/rc05）未逐一建立验收截图。本轮对比的是 rc06 改前 vs 改后，不能把 0.9.0→rc06 的视觉差异说成已逐项验过。
+
+## 10. 关键文件索引
+
+- 版本/构建：`gradle/libs.versions.toml`（`miuix=0.9.5-rc06`，miuix-blur 显式）、`app/build.gradle.kts`、`gradle/wrapper/gradle-wrapper.properties`、`app/src/main/AndroidManifest.xml`
+- 根壳/采样层/底栏：`app/src/main/java/com/azurlane/blyy/ui/AppRoot.kt`、`ui/miuix/MiuixComponents.kt`（`LocalMiuixBottomClearance`/`MiuixRootNavigationBar`）、`ui/miuix/MiuixHomeScreen.kt`、`ui/screens/GalleryScreen.kt`、`ui/miuix/MiuixGalleryTopBar.kt`
+- 新页面：`ui/screens/MiuixMenuScreen.kt`、`ui/screens/MiuixArchiveSwitcherScreen.kt`
+- 设置/偏好：`ui/screens/MiuixSettingsScreen.kt`、`ui/screens/SettingsScreen.kt`
+- 图标映射：`ui/miuix/MiuixSymbols.kt`、`ui/miuix/MiuixAdapters.kt`（`BlyyIcon` 边界）
+- 研究/报告：`docs/miuix/release-notes-0.9.1-rc06.md`、`docs/miuix/audit-rc06.md`、`docs/miuix/icon-mapping.md`
+- 截图/录屏：`docs/miuix/redesign/`（before / after / final / fallback / glass_drag.mp4 / drag_frames / 对比联系表）
+
+## 11. 复现命令
 
 ```powershell
 adb connect 127.0.0.1:5559
-adb -s 127.0.0.1:5559 devices
+adb -s 127.0.0.1:5559 shell getprop ro.build.version.sdk
 ./gradlew.bat :app:assembleDebug --console=plain
 adb -s 127.0.0.1:5559 install -r app/build/outputs/apk/debug/app-debug.apk
 adb -s 127.0.0.1:5559 shell am start -n com.azurlane.blyy/.MainActivity --es blyy.extra.NAV_ROUTE settings
-adb -s 127.0.0.1:5559 exec-out screencap -p > miuix.png
-adb -s 127.0.0.1:5559 logcat -d | Select-String -Pattern "FATAL EXCEPTION|AndroidRuntime: Process: com.azurlane.blyy"
+adb -s 127.0.0.1:5559 exec-out screencap -p > miuix-after.png
+adb -s 127.0.0.1:5559 logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime: Process: com.azurlane.blyy|ANR in"
 ```
 
-> 截图脚本/临时探针只在 `.work_tmp/`；默认不向 git 提交、不推送。
+> 截图/矩阵/抽取脚本只在 `.work_tmp/` 或 `docs/miuix/redesign/`；默认不推送，不清理用户数据。

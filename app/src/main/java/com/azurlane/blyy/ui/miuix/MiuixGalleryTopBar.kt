@@ -10,18 +10,21 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FilterList
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.azurlane.blyy.ui.components.BlyyTopBar
 import com.azurlane.blyy.viewmodel.ArchiveType
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Filter
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -51,6 +54,8 @@ internal fun MiuixGalleryTopBar(
     onHeaderHeightChanged: (Int) -> Unit
 ) {
     val c = MiuixTheme.colorScheme
+    val filterIcon = remember { MiuixIcons.Symbol.Filter.toImageVector() }
+    val searchIcon = remember { MiuixIcons.Symbol.Search.toImageVector() }
     val visible = visibleArchiveTabs ?: ArchiveType.defaultSwitcherTabs
     val tabs = ArchiveType.switcherOrder.filter { it in visible }
     Column(modifier = Modifier.fillMaxWidth().onSizeChanged { onHeaderHeightChanged(it.height) }) {
@@ -69,12 +74,22 @@ internal fun MiuixGalleryTopBar(
                     onQueryChange = onSearchInputChange,
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = "搜索${archiveType.subjectLabel}",
-                    onClear = { onSearchInputChange("") }
+                    onClear = { onSearchInputChange("") },
+                    // 键盘搜索键提交必须与旧主题一致：写历史、收键盘、清焦点均由原回调处理。
+                    onSearch = { onSubmitSearch(searchInput) }
                 )
             }
             Surface(
                 onClick = onFilterClick,
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .semantics {
+                        contentDescription = if (activeFilterCount > 0) {
+                            "筛选，已启用 $activeFilterCount 项"
+                        } else {
+                            "筛选"
+                        }
+                    },
                 shape = RoundedCornerShape(16.dp),
                 color = if (activeFilterCount > 0) c.primary else c.surfaceContainer,
                 contentColor = if (activeFilterCount > 0) c.onPrimary else c.onSurface
@@ -84,10 +99,10 @@ internal fun MiuixGalleryTopBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(Icons.Rounded.FilterList, null, Modifier.size(20.dp))
+                    Icon(filterIcon, null, Modifier.size(20.dp))
                     if (activeFilterCount > 0) {
                         Text(
-                            text = activeFilterCount.toString(),
+                            text = "筛选 $activeFilterCount",
                             style = MiuixTheme.textStyles.footnote1,
                             color = c.onPrimary
                         )
@@ -115,7 +130,7 @@ internal fun MiuixGalleryTopBar(
                         title = suggestion,
                         titleColor = BasicComponentDefaults.titleColor(color = c.onSurface),
                         summaryColor = BasicComponentDefaults.summaryColor(color = c.onSurfaceVariantSummary),
-                        startAction = { Icon(Icons.Rounded.Search, null, Modifier.size(18.dp), tint = c.primary) },
+                        startAction = { Icon(searchIcon, null, Modifier.size(18.dp), tint = c.primary) },
                         insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         onClick = { onSuggestionClick(suggestion) }
                     )
