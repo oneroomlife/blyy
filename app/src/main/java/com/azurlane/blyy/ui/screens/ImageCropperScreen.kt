@@ -2,6 +2,7 @@ package com.azurlane.blyy.ui.screens
 
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Log
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -80,9 +81,15 @@ fun ImageCropperScreen(
     // 解码原图尺寸（仅用于日志/调试，实际裁剪由 ViewModel 处理）
     LaunchedEffect(imageUri) {
         withContext(Dispatchers.IO) {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(imageUri)?.use {
-                BitmapFactory.decodeStream(it, null, bounds)
+            // 该 bounds 解码只服务于日志/调试；临时授权失效或缓存文件被清理时不能崩溃。
+            // 真正裁剪仍由 ViewModel 处理；失败时保留页面/错误态，让用户返回重选。
+            runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(imageUri)?.use {
+                    BitmapFactory.decodeStream(it, null, bounds)
+                }
+            }.onFailure { error ->
+                Log.w("ImageCropperScreen", "Unable to decode bounds for $imageUri", error)
             }
         }
     }

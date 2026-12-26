@@ -3,240 +3,240 @@
     "label": "home",
     "route": "home",
     "file": "docs/miuix/redesign/after/light/home.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "gallery",
     "route": "gallery",
     "file": "docs/miuix/redesign/after/light/gallery.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "settings",
     "route": "settings",
     "file": "docs/miuix/redesign/after/light/settings.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "about",
     "route": "about",
     "file": "docs/miuix/redesign/after/light/about.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "app_icon_settings",
     "route": "app_icon_settings",
     "file": "docs/miuix/redesign/after/light/app_icon_settings.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "assistant",
     "route": "assistant",
     "file": "docs/miuix/redesign/after/light/assistant.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "assistant_config",
     "route": "assistant_config",
     "file": "docs/miuix/redesign/after/light/assistant_config.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "backup_restore",
     "route": "backup_restore",
     "file": "docs/miuix/redesign/after/light/backup_restore.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "birthday_calendar",
     "route": "birthday_calendar",
     "file": "docs/miuix/redesign/after/light/birthday_calendar.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "gameimport",
     "route": "gameimport",
     "file": "docs/miuix/redesign/after/light/gameimport.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "gameimport_view_missing",
     "route": "gameimport/view/painting/test?name=test",
     "file": "docs/miuix/redesign/after/light/gameimport_view_missing.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "guess_history",
     "route": "guess_history",
     "file": "docs/miuix/redesign/after/light/guess_history.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "guess_image",
     "route": "guess_image",
     "file": "docs/miuix/redesign/after/light/guess_image.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "guess_skill",
     "route": "guess_skill",
     "file": "docs/miuix/redesign/after/light/guess_skill.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "guess_voice",
     "route": "guess_voice",
     "file": "docs/miuix/redesign/after/light/guess_voice.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "my_scores",
     "route": "my_scores",
     "file": "docs/miuix/redesign/after/light/my_scores.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "live2d",
     "route": "live2d",
     "file": "docs/miuix/redesign/after/light/live2d.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "live2d_view_missing",
     "route": "live2d/view/missing_model?name=missing",
     "file": "docs/miuix/redesign/after/light/live2d_view_missing.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "jiuxin_chat",
     "route": "jiuxin_chat",
     "file": "docs/miuix/redesign/after/light/jiuxin_chat.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "jiuxin_config",
     "route": "jiuxin_config",
     "file": "docs/miuix/redesign/after/light/jiuxin_config.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "jiuxin_conversation_list",
     "route": "jiuxin_conversation_list",
     "file": "docs/miuix/redesign/after/light/jiuxin_conversation_list.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "jiuxin_ship_config",
     "route": "jiuxin_ship_config",
     "file": "docs/miuix/redesign/after/light/jiuxin_ship_config.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "sd_resource_gallery",
     "route": "sd_resource_gallery",
     "file": "docs/miuix/redesign/after/light/sd_resource_gallery.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "secretary_mode",
     "route": "secretary_mode",
     "file": "docs/miuix/redesign/after/light/secretary_mode.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "secretary_pick_gallery",
     "route": "secretary_pick_gallery",
     "file": "docs/miuix/redesign/after/light/secretary_pick_gallery.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "secretary_pick_home",
     "route": "secretary_pick_home",
     "file": "docs/miuix/redesign/after/light/secretary_pick_home.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "secretary_random",
     "route": "secretary_random",
     "file": "docs/miuix/redesign/after/light/secretary_random.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "secretary_settings",
     "route": "secretary_settings",
     "file": "docs/miuix/redesign/after/light/secretary_settings.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "watermark_camera",
     "route": "watermark_camera",
     "file": "docs/miuix/redesign/after/light/watermark_camera.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "watermark_editor",
     "route": "watermark_editor",
     "file": "docs/miuix/redesign/after/light/watermark_editor.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "voice_qiye",
     "route": "voice/%E4%BC%81%E4%B8%9A?avatarUrl=",
     "file": "docs/miuix/redesign/after/light/voice_qiye.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "gallery_qiye",
     "route": "gallery/%E4%BC%81%E4%B8%9A?avatarUrl=",
     "file": "docs/miuix/redesign/after/light/gallery_qiye.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "ship_detail_qiye",
     "route": "ship_detail/%E4%BC%81%E4%B8%9A?archiveType=DOCK",
     "file": "docs/miuix/redesign/after/light/ship_detail_qiye.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "avatar_figure_qiye",
     "route": "avatar_figure/%E4%BC%81%E4%B8%9A",
     "file": "docs/miuix/redesign/after/light/avatar_figure_qiye.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "student_voice_yihua",
     "route": "student_voice/%E4%B8%80%E8%8A%B1?avatarUrl=x&studentLink=x",
     "file": "docs/miuix/redesign/after/light/student_voice_yihua.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "student_gallery_yihua",
     "route": "student_gallery/%E4%B8%80%E8%8A%B1?avatarUrl=x&studentLink=x",
     "file": "docs/miuix/redesign/after/light/student_gallery_yihua.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "azur_voice_peipei",
     "route": "azur_voice/%E4%BD%A9%E4%BD%A9?avatarUrl=x&entryUrl=x",
     "file": "docs/miuix/redesign/after/light/azur_voice_peipei.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "azur_gallery_peipei",
     "route": "azur_gallery/%E4%BD%A9%E4%BD%A9?avatarUrl=x&entryUrl=x",
     "file": "docs/miuix/redesign/after/light/azur_gallery_peipei.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "avatar_crop_qiye",
     "route": "avatar_crop/DOCK/%E4%BC%81%E4%B8%9A?source=x&label=x",
     "file": "docs/miuix/redesign/after/light/avatar_crop_qiye.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{6caf1e1 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   },
   {
     "label": "image_cropper",
     "route": "image_cropper/content%3A%2F%2Fcom.azurlane.blyy.fileprovider%2Fwatermark_camera%2Fblyy_fixture.png",
     "file": "docs/miuix/redesign/after/light/image_cropper.png",
-    "focus": "mCurrentFocus=Window{b0767c3 u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
+    "focus": "mCurrentFocus=Window{af6c7bf u0 com.azurlane.blyy/com.azurlane.blyy.MainActivity}"
   }
 ]

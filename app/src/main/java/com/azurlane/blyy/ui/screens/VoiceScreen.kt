@@ -32,6 +32,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import com.azurlane.blyy.ui.miuix.BlyyScaffold as Scaffold
+import com.azurlane.blyy.ui.miuix.BlyySnackbarHost
 import com.azurlane.blyy.ui.miuix.BlyyDropdownMenu as DropdownMenu
 import com.azurlane.blyy.ui.miuix.BlyyDropdownMenuItem as DropdownMenuItem
 import com.azurlane.blyy.ui.miuix.BlyyIcon as Icon
@@ -485,6 +486,7 @@ fun VoiceScreenContent(
         Scaffold(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0.dp),
+            snackbarHost = { BlyySnackbarHost(hostState = snackbarHostState) },
             topBar = {
                 VoiceTopBar(
                     title = voiceState.shipName,

@@ -1,6 +1,7 @@
-Checked: 2026-12-26 21:22 Asia/Shanghai
+Checked: 2026-12-26 after ImageCropper guard build (round4)
 Device: adb -s 127.0.0.1:5559 (API 35)
 Command: adb -s 127.0.0.1:5559 logcat -d | grep -E 'FATAL EXCEPTION|AndroidRuntime: Process: com.azurlane.blyy|ANR in'
-Result lines: 0
-Scope: round-two final APK; 4 x 40 route screenshot matrices, core 4 x 5 state captures, fallback branch, drag recording, gallery/menu last-item scroll checks, old-theme Command/Classic light+dark partial captures and restore.
-Environment restored: font_scale=1.0, night=no, blyy_debug_force_legacy_glass=0, navigation_mode=0 and both navbar overlays disabled as originally found, UI style=Miuix, current page=home.
+Result lines after guard/valid fixture rerun: 0
+Scope: final built APK; 4 x 40 route screenshot matrices (image_cropper recaptured on guard build), core 4 x 5 state captures, fallback, drag, gallery/menu last-item checks, old-theme partial capture/restore, missing-fixture guard regression.
+Recorded earlier (pre-guard): during the matrix repeat the temporary FileProvider fixture was deleted by watermark_camera cleanup, and legacy ImageCropper bounds decode crashed with FileNotFoundException. Guard added; removing fixture now stays on page without FATAL and valid fixture screenshots were retaken. Force-stop libc SIGSEGV is system termination, not app process.
+Environment restored: font_scale=1.0, night=no, blyy_debug_force_legacy_glass=0, navigation_mode=0 and both navbar overlays disabled as originally found, UI style=Miuix, current page=home; no app data cleared.

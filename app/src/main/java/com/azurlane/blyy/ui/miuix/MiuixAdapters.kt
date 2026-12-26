@@ -176,6 +176,7 @@ fun BlyyScaffold(
     contentWindowInsets: WindowInsets = WindowInsets(0, 0, 0, 0),
     topBar: @Composable () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
+    snackbarHost: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit
 ) {
     if (!isMiuixUi()) {
@@ -185,6 +186,7 @@ fun BlyyScaffold(
             contentWindowInsets = contentWindowInsets,
             topBar = topBar,
             bottomBar = bottomBar,
+            snackbarHost = snackbarHost,
             content = content
         )
     } else {
@@ -194,6 +196,7 @@ fun BlyyScaffold(
             contentWindowInsets = contentWindowInsets,
             topBar = topBar,
             bottomBar = bottomBar,
+            snackbarHost = snackbarHost,
             content = content
         )
     }

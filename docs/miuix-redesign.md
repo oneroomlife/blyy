@@ -9,7 +9,7 @@
 - **版本**：Maven Central `maven-metadata.xml` 与 GitHub Releases 均显示最新为 **0.9.5-rc06**（2026-12-10 发布；`latest=0.9.5-rc06`、`release=0.9.5-rc06`），**0.9.5 正式版尚未发布**。因此按要求固定最新 RC，而不是正式版。
 - 所有直接使用的 Miuix 模块统一是 **`0.9.5-rc06`**：`miuix-ui`、`miuix-preference`、`miuix-glass`、`miuix-material`、`miuix-icons-symbol`、`miuix-blur`（第六项本轮改为显式声明，因为 AppRoot 直接 import `blur.*`）。`version.ref = "miuix"` 是唯一版本源，没有动态版本。
 - **升级适配已作为独立提交保存**：`108e317 build(miuix): 升级 Miuix 0.9.5-rc06 与工具链（Kotlin 2.5.0 / AGP 9.5.3 / Gradle 9.9.3 / JDK 21 / compileSdk 37.2）`。本轮所有 UI 优化在其后，未把版本升级和视觉改造混成一个提交。
-- **本轮已实现**：官方 `miuix-glass` 的 `GlassNavigationBar` 悬浮底栏；`layerBackdrop` 录制页面内容、底栏放在录制层外；真实可滚动的“功能中心”由底部 sheet 提升为一级页面；设置页重排与危险操作确认；“档案切换按钮”提升为独立页面；全链路 `MiuixIcons.Symbol` 语义映射；搜索提交/筛选计数无障碍/诊断副作用修复；**共享 ShipCard、Gallery 筛选、Voice/播放器/稍后播放、ShipGallery/StudentGallery/Overlays 的 M3 控件已迁到适配层或状态化 Miuix 组件**；StableOutlinedTextField 非 mask 字段改为 TextFieldState，修复中间输入跳光标；API<33/`backdrop=null` 降级分支在 API 35 模拟器用 debug 开关实际跑过。
+- **本轮已实现**：官方 `miuix-glass` 的 `GlassNavigationBar` 悬浮底栏；`layerBackdrop` 录制页面内容、底栏放在录制层外；真实可滚动的“功能中心”由底部 sheet 提升为一级页面；设置页重排与危险操作确认；“档案切换按钮”提升为独立页面；全链路 `MiuixIcons.Symbol` 语义映射；搜索提交/筛选计数无障碍/诊断副作用修复；**共享 ShipCard、Gallery 筛选、Voice/播放器/稍后播放、ShipGallery/StudentGallery/Overlays 的 M3 控件已迁到适配层或状态化 Miuix 组件**；StableOutlinedTextField 非 mask 字段改为 TextFieldState，修复中间输入跳光标；Voice 页补挂 SnackbarHost，播放错误不再被吞；API<33/`backdrop=null` 降级分支在 API 35 模拟器用 debug 开关实际跑过。
 - **验证范围**：最终 APK 构建成功、安装成功；截图矩阵覆盖 **40 条路由**（包含学生/星原/avatar/crop 与 FileProvider `image_cropper` fixture；浅/深 × 默认/1.3× 共 160 张），另有核心页面与状态截图；底栏拖动录屏并抽帧检查；API 35 的玻璃与降级分支均截图。真实在线成功态、全量交互状态与老主题完整像素回归仍未完成，见第 8、9 节。
 
 ## 2. 版本确定与逐版变更阅读
@@ -110,7 +110,8 @@ MiuixScaffold (contentWindowInsets=0，只作 overlay host)
 | P0-01 共享/媒体/图集 raw M3 | ShipCard 的 Text/Surface/Dropdown、Gallery 错误条和 FilterChip、Voice Scaffold/播放条/稍后播放、ShipGallery/StudentGallery/Overlays 的 Surface/Text/Icon/Button/Progress | **已改**：全部走 `Blyy*` 适配层或 Miuix 状态化组件；旧主题分支仍调用原 M3；Final APK 实机打开 Gallery/Filter/Voice/ShipGallery/StudentGallery 无 FATAL。剩余 Chat 的 JUUS/平台 Dialog 见下一行 |
 | P1-05 | StableOutlinedTextField 在 Miuix 把 TextFieldValue 降成 String 后丢选区、只跳末尾 | **已改（非 mask 字段）**：新增 `BlyyStatefulMiuixOutlinedTextField`，由 `TextFieldState` 持有编辑/选区，仅外部值变化才 `edit replace`；密码等 `VisualTransformation != None` 字段仍走兼容值输入（未宣称全部 mask 字段光标问题修复） |
 | P1-08 | 稀有度 chip 用亮色作底叠白字，最低 1.40:1 | **Miuix 已改**：GalleryFilterSheets 改用 `BlyyFilterChip`，Miuix 分支固定 primary/onPrimary 成对色 + 选中边框，不再使用调用方传入的亮底白字；旧主题继续原样传 M3 colors。实机打开筛选面板验证（默认“全部”选中态可读）；全部稀有度项未逐项截图量测 |
-| P1-10 / P1-01 / P1-07 | 啾信仍用系统 Dialog/JUUS 固定色；Material→Miuix 颜色桥角色歧义；Voice 错误 Snackbar 无宿主 | **未在本轮完成**：`ChatSheets`/JUUS 视觉没重写，`Theme.kt` 桥仍被旧自定义组件消费，Voice 的 SnackbarHostState 仍未挂载宿主。输入框 mask、Voice Snackbar 是仍待修的功能性 bug，已在 6.2 记录 |
+| P1-10 / P1-01 | 啾信仍用系统 Dialog/JUUS 固定色；Material→Miuix 颜色桥角色歧义 | **未在本轮完成**：`ChatSheets`/JUUS 视觉没重写，`Theme.kt` 桥仍被旧自定义组件消费。输入框 mask 仍待修，见 6.2 |
+| P1-07 | Voice 播放错误 Snackbar 无宿主，`showSnackbar` 被吞 | **已修宿主挂载**：`BlyyScaffold` 增 `snackbarHost` 参数并传到 Miuix/M3 Scaffold；Voice 传入 `BlyySnackbarHost(hostState)`。M3 分支仍用原 M3 SnackbarHost；Miuix 分支仍是基于 M3 state 的适配器 host（非官方 `SnackbarHostState` 全量迁移），已不再吞消息（源码路径及编译/实机 Voice 页运行通过；未专门构造播放错误观察弹条显示） |
 | P1-06 官方 SearchBar | 自造搜索栏 vs 官方 `SearchBar/InputField` | **部分**：官方 InputField 自身也以兼容 BasicTextField 实现；本轮修了提交语义/清除按钮描述但保留自造胶囊。未迁官方 SearchBar，避免其 `expanded=false` 自动清空 query 改变 Gallery 结果 |
 | P2-07 | Toast 反馈仍散落 | **未全改**：Miuix Home/Gallery/设置仍用 Toast（业务结果与原主题一致），未建立根 Snackbar 全局服务 |
 | P2-01/P2-02 | Dialog 生命周期/140dp 限高、底/IME inset 双重消费 | **仅部分**：本轮新增确认弹窗继续用已有 `BlyyConfirmDialog`（show/pending/onDismissFinished 正确）；旧 FormDialog 限高与通用 sheet 双 inset 未重写 |
@@ -124,13 +125,14 @@ MiuixScaffold (contentWindowInsets=0，只作 overlay host)
 - 新 `miuix_menu`、`miuix_archive_switcher` 只被 Miuix 调用；旧两套主题仍走原 drawer / archive sheet。
 - 显式新增 `miuix-blur` 版本约束，不抬高 minSdk。
 - `LocalMiuixBottomClearance` 仅在 Miuix 根壳提供，旧主题默认 0dp，不改变旧布局。
+- `VoiceScreen` 的错误 Snackbar host 已挂载（`BlyyScaffold` + `BlyySnackbarHost`）。
+- `ImageCropperScreen` 的仅供调试的 bounds 解码加 `runCatching + Log.w`：授权失效/缓存 fixture 被清理时不再 FATAL；正常裁剪与 ViewModel 结果不变。已实测移除 fixture 后页面显示空白裁剪框、无崩溃，再以有效 fixture 重拍四模式。
 
 ### 6.2 尚未修复、仅报告的功能性 bug
 
 1. `StudentGalleryScreen` 错误态 `onRetry = onBack`（学生/星原图集加载失败点重试返回上一页）——本轮未动业务。
-2. `VoiceScreen` 创建 `SnackbarHostState` 并 `showSnackbar`，但 Miuix/旧 Scaffold 未挂宿主，播放错误反馈被吞——本轮未修，底栏隐藏不能替代该宿主。
+2. Voice 播放错误 Snackbar 宿主已在 Miuix/旧 Scaffold 都挂载（见 P1-07）；仍使用 M3 `SnackbarHostState` + `BlyySnackbarHost` 适配器，没有迁移到官方 Miuix SnackbarHostState/队列，未构造真实播放失败验证弹条外观与时长。
 3. `StableOutlinedTextField` 的 Miuix **非 mask** 分支已改用 `TextFieldState` 持有选区，原“中间插入/替换被强制跳末尾”问题已修；但带 `VisualTransformation` 的密码/mask 字段仍走兼容值输入路径，仍有光标末位风险，未作完整验证。算不上全部修复，不写全量已修。
-4. `ImageCropperScreen` 的 `LaunchedEffect` 解码缺少异常捕获（历史探针发现缺少授权 URI 会 FATAL）——本轮未修。
 5. `JiuxinConfigScreen` 分区详情为页内状态，系统返回直接退出整页——未改。
 6. 个人成绩/SD 资源/诊断日志等危险操作原先缺少统一确认：仅本轮给 Miuix 诊断日志加确认，其余未改。
 
@@ -157,10 +159,10 @@ MiuixScaffold (contentWindowInsets=0，只作 overlay host)
 
 ### 8.1 构建、安装、运行
 
-- 命令：`./gradlew.bat :app:assembleDebug --console=plain` → **BUILD SUCCESSFUL**（第二轮最终 `.work_tmp/round2_build2.log` / `docs/miuix/redesign/final/build.log`；全量 `redesign_build3.log` 也成功）。
+- 命令：`./gradlew.bat :app:assembleDebug --console=plain` → **BUILD SUCCESSFUL**（最终含 ImageCropper guard 的构建 `round4_build.log` 已复制为 `docs/miuix/redesign/final/build.log`；此前多次增量/全量 `redesign_build3.log` 也成功）。
 - 最终 APK：`app/build/outputs/apk/debug/app-debug.apk`；`adb -s 127.0.0.1:5559 install -r ...` → Success；未卸载、未清数据。
 - 设备：API **35**（Android 15），型号 `24031PN0DC`，1280×720，density 240，`adb connect 127.0.0.1:5559` 后实际设备序列号 `127.0.0.1:5559`（`emulator-5560` 也在列表但未操作）。
-- logcat：最终安装后清空；多轮矩阵/拖动/fallback/旧主题切换结束后检索 `FATAL EXCEPTION|AndroidRuntime: Process: com.azurlane.blyy|ANR in`，结果 **0 行**。**核心页、矩阵已跑范围无应用 FATAL/ANR**；force-stop 产生的 `libc Shutdown thread SIGSEGV` 是系统终止日志，不是应用进程 FATAL，未误报。证据见 `docs/miuix/redesign/final/logcat_fatal_check.txt`，最终构建日志见 `docs/miuix/redesign/final/build.log`。
+- logcat：修完 ImageCropper guard 后清空日志，最终有效 fixture 矩阵重拍/页面回访后检索 `FATAL EXCEPTION|AndroidRuntime: Process: com.azurlane.blyy|ANR in`，结果 **0 行**。**最终构建有效流程无应用 FATAL/ANR**。必须记录此前一次真实复现：矩阵重跑时临时 fixture 被 `watermark_camera` 清理，ImageCropper 旧代码因此抛出 `FileNotFoundException` FATAL；本轮已给 bounds 调试解码加 guard，并在**移除 fixture 的情况下**实际复测页面可停留（空白裁剪框）、无 FATAL，再重新注入 fixture 重拍 `image_cropper` 四模式。force-stop 的 `libc Shutdown thread SIGSEGV` 是系统终止日志，不误报为 app FATAL。最终 clean log 证据见 `docs/miuix/redesign/final/logcat_fatal_check.txt`，构建日志见 `docs/miuix/redesign/final/build.log`。
 
 ### 8.2 手动走查
 
@@ -180,7 +182,7 @@ MiuixScaffold (contentWindowInsets=0，只作 overlay host)
 
 - 自动矩阵脚本：`.work_tmp/capture_redesign.py` + `.work_tmp/redesign_routes.json`；**40 条路由 × 浅/深/1.3浅/1.3深 = 160 张**，每个模式 40 张。
 - 上一轮看似 6 条路由“停在上页”，根因是测试命令通过 `adb shell` 传递带 `&` 的 query 时被设备 shell 当作后台符截断；最终脚本对整条 `NAV_ROUTE` 加单引号 quoting 后，6 条全部正常进入目标页（`dumpsys window` focus 均 `com.azurlane.blyy/.MainActivity`）。这属于测试注入问题，已更正，不当作应用业务 bug。
-- `image_cropper` 使用有效 fixture：将 PNG 写入 app cache/watermark_camera，通过自有 `FileProvider` 的 encoded content URI 启动。缺少该有效 URI 时会复现既有 `ImageCropperScreen` 未捕获异常 FATAL（见 6.2），已单独记录；最终矩阵使用有效 fixture 后无 FATAL/ANR。
+- `image_cropper` 使用有效 fixture：将 PNG 写入 app cache/watermark_camera，通过自有 `FileProvider` 的 encoded content URI 启动。矩阵重跑中临时 fixture 被清理曾复现旧 FATAL；加 guard 后移除 fixture 实测无崩溃（`final/image_cropper_missing_fixture.png`），重新注入 fixture 后重拍有效页面（`after/*/image_cropper.png`）并通过 focus 检查。
 - 全部 160 张均通过 focus 检查且无应用 FATAL/ANR；截图文件见 `after/{light,dark,light_font13,dark_font13}/manifest.json`。
 
 ### 8.4 另外两套主题回归（部分）
