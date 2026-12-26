@@ -1,0 +1,5 @@
+Checked: 2026-12-27 after icon dedup build
+Device: adb -s 127.0.0.1:5559 (API 35)
+Command: adb -s 127.0.0.1:5559 logcat -d | grep -E 'FATAL EXCEPTION|AndroidRuntime: Process: com.azurlane.blyy|ANR in'
+Result lines: 0
+Scope: installed icon-dedup final APK; opened Miuix menu (light/dark), voice page and cycled playback mode icon 4 times, then force-stop/start home. No app FATAL/ANR. Restored font_scale=1.0, night=no, debug legacy glass=0.

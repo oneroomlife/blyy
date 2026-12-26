@@ -95,6 +95,18 @@ MiuixScaffold (contentWindowInsets=0，只作 overlay host)
 - 无直接 1:1 等价的官方替代（**不手绘山寨矢量**）：`Stop→Pause`、`RepeatOne→Cycle`、`Shuffle→Merge`、`ArrowUpward/SwapVert→ArrowDown`、`Lightbulb/Bolt→Flashlight`、`CloudSync→AccountsSync`、`SwapHoriz→SwapSmallWindows`、`BrokenImage/ImageNotSupported→NoContent`、`BugReport→Report`、`Gavel/Block→Prohibit` 等。完整表、次数、入口、理由与下一轮需补矢量的优先项见 [`docs/miuix/icon-mapping.md`](miuix/icon-mapping.md)；文首“未接入 18”是研究快照，补记说明最终全部命中。
 - 纯图标按钮：`MiuixTopBar` 返回=“返回”、菜单=“菜单”；筛选按钮有“筛选/筛选，已启用 N 项”语义；搜索清除有“清除”描述；玻璃底栏每项有 label/contentDescription。装饰性图标仍 `contentDescription=null`；未做 TalkBack 全量焦点走查。
 
+### 5.1 图标二次去重（2026-12-27）
+
+在首轮 144 个旧图标全量接入 Symbol 后，进一步逐文件检查“同页不同功能共用同一图标”：
+
+- 修复 `GameImportTabs` 排序按钮/升序/降序全为 `ArrowDown`：`SwapVert→Sort1`、`ArrowUpward→PageUp`、`ArrowDownward` 保持 `ArrowDown`。
+- 修复语音播放器 `Repeat` 与 `RepeatOne` 同为 `Cycle`：`Repeat→Cycle`、`RepeatOne→Redo`；实机连续切 4 个播放模式，确认顺序循环/单曲循环/随机/单次的图标分别为 Cycle/Redo/Merge/Play，互不重复。
+- 修复功能中心 `AutoAwesome`（技能识舰娘）与 `SmartToy`（啾信）同为 `Ai`：分别 `AiScan`/`Ai`；在最终浅/深截图确认技能页图标为扫描框、与啾信机器人不同。
+- 修复成绩榜 `EmojiEvents` 与普通 `Star` 同图；`EmojiEvents→Starred`，普通 `Star→BookmarkSelected`。实际试过 `CreditSelection` 实机是圆圈勾选，不像奖杯，已撤回。
+- 其他语义错配：`Bolt→BatteryNew100Charging`（充电），`Lightbulb→Help`（提示），`Gavel→Privacy`，`Stop→MediaMuted`；同时拆分 `Messages/NewMessage/Email`、`Play/Start`、`Photos/TakePhoto`、`Playlist/Music2`、`Audiotrack→Audio`、`Download/CloudFill`、`CheckCircle→AuthenticityCheck`、`VerifiedUser→SecurityStatus` 等同义/误配组合。
+- 映射统计（基于 `MiuixSymbols.kt` 实际 when）：147 个标签对应目标 Symbol 从 114 个提升到 **137 个**，重复组从 25 降到 **10 个**（全是 ArrowBack 变体、填充/描边、FilterAlt/FilterList 等同义词）；业务实际使用的目标重复组 9 个，**同一文件内不同语义撞图标为 0 处**。旧主题绕过该映射，图标不变。
+- 记录/原因/完整调整表见 [`docs/miuix/icon-mapping.md`](miuix/icon-mapping.md) §6；实机确认：`docs/miuix/redesign/icons/menu_light_final.png`、`menu_dark_final.png`、`voice_mode_0..3.png`、`voice_modes.jpg`。
+
 ## 6. 审查问题及处理结果
 
 完整静态审查（115 处 file:line，快照 19:10，早于本轮改动）见 [`docs/miuix/audit-rc06.md`](miuix/audit-rc06.md)。本轮可验证的处理如下：

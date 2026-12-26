@@ -429,3 +429,63 @@ Compass DailySelection DeletedApps ErrorCorrection ExpandSetCircleBottom Level M
 NextSetCircleBottom OnThisDay Profile SearchBoxClear SidebarCollapse SidebarExpand SimilarFilter
 SubtractSetCircleBottom SystemPersonalization SystemUpdate ThemeCategories TopNavigation
 ```
+
+---
+
+## 6. 2026-12-27 二次优化：语义匹配与去重
+
+本轮针对实际 Miuix 渲染结果复查了「同页不同功能却同一图标」的问题，并利用官方 580 个 Symbol 中尚未使用的语义近邻重新分配。所有替换仍以 `MiuixIcons.Symbol.<Name>.toImageVector()` 为准，没有新增手绘矢量，也没有改业务层的 Material vector，旧主题渲染不变。
+
+### 6.1 调整表
+
+| 旧 Material 图标 | 调整前 Symbol | 调整后 Symbol | 选择理由 / 使用场景 |
+|---|---|---|---|
+| `ArrowForward` | ChevronForward | **NextForward** | 通用前进用独立箭头，避免与列表 Chevron 混淆 |
+| `ArrowUpward` | ArrowDown | **PageUp** | GameImportTabs 升序；不能再向下 |
+| `SwapVert` | ArrowDown | **Sort1** | 排序触发按钮用排序图标，与升/降箭头分离 |
+| `DeleteSweep` | Delete | **DeletedApps** | 批量清理/清空，与单条删除区分 |
+| `Warning`, `WarningAmber` | Error1 | **HighRiskCall** | 警告三角语义从错误圆分离；Error 仍 Error1 |
+| `ChatBubbleOutline` | Messages | **NewMessage** | 与实心 ChatBubble 区分（Live2D 气泡开关 filled/outline） |
+| `Inbox` | Messages | **Email** | 收件箱/空态与聊天气泡分离 |
+| `PlayCircle`, `PlayCircleFilled` | Play | **Start** | 圆形播放入口与三角 PlayArrow 区分 |
+| `AutoAwesome` | Ai | **AiScan** | 技能识舰娘（图像/技能识别）与啾信 AI 机器人 `Ai` 区分 |
+| `Star` | Starred | **BookmarkSelected** | 普通收藏/关于星标与成绩榜奖杯分离；成绩榜保持 `Starred` |
+| `Bolt` | Flashlight | **BatteryNew100Charging** | Live2D 状态“充电中”，手电筒语义错误 |
+| `Lightbulb` | Flashlight | **Help** | 猜题/语音页“提示”，手电筒语义不符 |
+| `Audiotrack` | Music1 | **Audio** | 音轨与一般音符合并改为独立 Audio |
+| `ImageNotSupported` | NoContent | **ErrorCorrection** | 与 BrokenImage 的 NoContent 区分 |
+| `AddPhotoAlternate` | Photos | **TakePhoto** | 添加图片动作与相册图库 Photos 区分 |
+| `Gavel` | Prohibit | **Privacy** | 关于页许可/隐私语境，不再用禁止标志 |
+| `Support` | Help | **MyServices** | 客服/助手入口，让 Help 专用于“提示” |
+| `GTranslate` | Translate | **Google** | 翻译渠道标识，同时保留 Translate 给通用翻译 |
+| `PersonSearch` | Search | **SearchDevice** | 人员/助手搜索与普通搜索分离 |
+| `QueueMusic` | Playlist | **Music2** | 稍后播放队列与播放列表 Playlist 分离 |
+| `RepeatOne` | Cycle | **Redo** | 单曲循环与顺序循环 Cycle 区分（官方无带数字 1 的循环） |
+| `Sailing` | Compass | **MapAlbum** | 舰船/立绘占位与 Explore 罗盘分离 |
+| `Stop` | Pause | **MediaMuted** | 聊天语音停止播放与播放器 Pause 区分 |
+| `CloudDownload` | Download | **CloudFill** | 云下载入口与本地 Download 区分 |
+| `CheckCircle` | Ok | **AuthenticityCheck** | 勾选圆与普通 Check/Ok 区分 |
+| `VerifiedUser` | AuthenticityCheck | **SecurityStatus** | 认证用户盾牌与 CheckCircle 分离；Shield 保持 PrivacySecurity |
+
+### 6.2 去重结果
+
+按 `MiuixSymbols.kt` 的实际 `when` 统计（147 个旧名标签，其中业务实际引用 144 个）：
+
+| 指标 | 调整前 | 调整后 |
+|---|---:|---:|
+| 147 个标签对应的目标 Symbol 数 | 114 | **137** |
+| 目标 Symbol 重复组 | 25 | **10**（均为同义词/填充-描边变体） |
+| 业务实际使用的重复目标组 | 见下说明 | **9 组、全部是同义词** |
+| 同一文件内不同语义却撞图标 | 7 处 | **0 处** |
+
+调整后仍共享同一官方 Symbol 的 10 组：`ArrowBack/ArrowBackIosNew`、`KeyboardArrowLeft/ChevronLeft`、`KeyboardArrowRight/ChevronRight`、`Delete/DeleteOutline`、`FilterList/FilterAlt`、`Warning/WarningAmber`、`Starred/EmojiEvents`（未用的旧别名与成绩榜）、`PlayCircle/PlayCircleFilled`、`AssignmentTurnedIn/Checklist`、`Language/Translate`。它们本来就是同义词或 filled/outline 双态，不造成同一页功能歧义。
+
+### 6.3 实机检查
+
+- 最终 APK `assembleDebug`、安装成功。
+- 浅/深色功能中心页：`技能识舰娘` 改为 `AiScan`，`我的成绩榜` 为 `Starred`，与其余图标不再撞形。截图：`docs/miuix/redesign/icons/menu_light_final.png`、`menu_dark_final.png`。
+- 语音页：进入播放条后连续点播放模式按钮 4 次，分别捕获单次/单曲循环/顺序循环/随机图标，显示为 Play、Redo、Cycle、Merge 四种不同形态；循环回原模式。截图：`docs/miuix/redesign/icons/voice_mode_0..3.png`、`voice_modes.jpg`。
+- 最终构建编译与安装后 logcat 无应用 FATAL/ANR。
+- 旧主题不经过 `miuixSymbolFor`，图标仍为业务层原 Material vector；本次只改 Miuix 渲染边界映射表。
+
+> 备注：`CreditSelection` 曾在“我的成绩榜”试映射，实机显示为圆圈勾选、不象奖杯，已撤回并改用 `BookmarkSelected`（普通 Star）/`Starred`（EmojiEvents），避免为了去重牺牲语义；原 `MiuixSymbols.kt` 中 `Star` 的最终目标是 `BookmarkSelected`。
