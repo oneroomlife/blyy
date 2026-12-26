@@ -31,7 +31,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import com.azurlane.blyy.ui.miuix.blyyRipple
+import com.azurlane.blyy.ui.miuix.BlyyButton as Button
+import com.azurlane.blyy.ui.miuix.BlyyCircularProgressIndicator as CircularProgressIndicator
+import com.azurlane.blyy.ui.miuix.BlyyIcon as Icon
+import com.azurlane.blyy.ui.miuix.BlyySurface as Surface
+import com.azurlane.blyy.ui.miuix.BlyyText as Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -640,7 +647,7 @@ private fun GalleryImageItem(
             )
             .combinedClickable(
                 interactionSource = interactionSource,
-                indication = ripple(color = accentColor.copy(alpha = 0.2f)),
+                indication = blyyRipple(accentColor.copy(alpha = 0.2f)),
                 onClick = onClick,
                 onLongClick = onLongClick
             )
@@ -938,4 +945,3 @@ private fun VideoItemCard(
         }
     }
 }
-

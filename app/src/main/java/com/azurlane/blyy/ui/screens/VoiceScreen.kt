@@ -28,7 +28,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import com.azurlane.blyy.ui.miuix.BlyyScaffold as Scaffold
+import com.azurlane.blyy.ui.miuix.BlyyDropdownMenu as DropdownMenu
+import com.azurlane.blyy.ui.miuix.BlyyDropdownMenuItem as DropdownMenuItem
+import com.azurlane.blyy.ui.miuix.BlyyIcon as Icon
+import com.azurlane.blyy.ui.miuix.BlyyIconButton as IconButton
+import com.azurlane.blyy.ui.miuix.BlyySurface as Surface
+import com.azurlane.blyy.ui.miuix.BlyyText as Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -480,7 +489,6 @@ fun VoiceScreenContent(
                 VoiceTopBar(
                     title = voiceState.shipName,
                     onBack = onBack,
-                    scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(),
                     onOpenDetail = {
                         onOpenDetail(voiceState.shipName, voiceState.archiveType)
                     }
@@ -1306,7 +1314,6 @@ private fun VoiceItemRow(
 private fun VoiceTopBar(
     title: String,
     onBack: () -> Unit,
-    scrollBehavior: TopAppBarScrollBehavior,
     onOpenDetail: () -> Unit = {}
 ) {
     BlyyTopBar(

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,8 +29,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip as M3AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -74,6 +78,7 @@ import androidx.compose.material3.Snackbar as M3Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost as M3SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Scaffold as M3Scaffold
 import androidx.compose.material3.Surface as M3Surface
 import androidx.compose.material3.Switch as M3Switch
 import androidx.compose.material3.SwitchColors as M3SwitchColors
@@ -91,7 +96,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -122,6 +129,8 @@ import androidx.compose.ui.window.PopupProperties
 import com.azurlane.blyy.ui.theme.LocalUiStyle
 import com.azurlane.blyy.ui.theme.UiStyle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.ui.text.input.ImeAction
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
@@ -136,6 +145,7 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator as MiuixLinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults as MiuixProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Slider as MiuixSlider
+import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
@@ -154,6 +164,40 @@ import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 @Composable
 internal fun isMiuixUi(): Boolean = LocalUiStyle.current == UiStyle.MIUIX
+
+/**
+ * 页面骨架适配器：M3 Scaffold 的布局/Insets 语义不变，仅 Miuix 分支把容器和 inset owner
+ * 切到官方 Miuix Scaffold，避免语音页等页面在 Miuix 下继续渲染 Material 外壳。
+ */
+@Composable
+fun BlyyScaffold(
+    modifier: Modifier = Modifier,
+    containerColor: Color = Color.Unspecified,
+    contentWindowInsets: WindowInsets = WindowInsets(0, 0, 0, 0),
+    topBar: @Composable () -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit
+) {
+    if (!isMiuixUi()) {
+        M3Scaffold(
+            modifier = modifier,
+            containerColor = if (containerColor == Color.Unspecified) M3MaterialTheme.colorScheme.background else containerColor,
+            contentWindowInsets = contentWindowInsets,
+            topBar = topBar,
+            bottomBar = bottomBar,
+            content = content
+        )
+    } else {
+        MiuixScaffold(
+            modifier = modifier,
+            containerColor = if (containerColor == Color.Unspecified) MiuixTheme.colorScheme.surface else miuixTone(containerColor),
+            contentWindowInsets = contentWindowInsets,
+            topBar = topBar,
+            bottomBar = bottomBar,
+            content = content
+        )
+    }
+}
 
 /** 将旧 MaterialTheme 调色板角色映射到 Miuix 颜色角色（保留原 alpha）。 */
 @Composable
@@ -977,6 +1021,119 @@ fun BlyyDropdownMenuItem(
 
 // ───────────────────────── OutlinedTextField (Miuix 自封装) ─────────────────────────
 
+/**
+ * Miuix 状态化输入框：编辑与选区由 TextFieldState 持有，不再每次把 String 重建为光标末尾。
+ * 用于 StableOutlinedTextField 的 Miuix 分支，修复配置/啾信长文本中间插入时跳光标。
+ * 仅不支持旧 VisualTransformation；密码等 mask 字段继续走兼容路径（已单独在报告登记）。
+ */
+@Composable
+private fun BlyyStatefulMiuixOutlinedTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier,
+    enabled: Boolean,
+    readOnly: Boolean,
+    textStyle: TextStyle,
+    label: (@Composable () -> Unit)?,
+    placeholder: (@Composable () -> Unit)?,
+    leadingIcon: (@Composable () -> Unit)?,
+    trailingIcon: (@Composable () -> Unit)?,
+    prefix: (@Composable () -> Unit)?,
+    suffix: (@Composable () -> Unit)?,
+    supportingText: (@Composable () -> Unit)?,
+    isError: Boolean,
+    keyboardOptions: KeyboardOptions,
+    keyboardActions: KeyboardActions,
+    singleLine: Boolean,
+    interactionSource: androidx.compose.foundation.interaction.MutableInteractionSource?
+) {
+    val c = MiuixTheme.colorScheme
+    val ts = miuixTextStyle(textStyle, TextUnit.Unspecified, null)
+        .copy(color = if (enabled) c.onSurface else c.disabledOnSurface)
+    val state = rememberTextFieldState(initialText = value)
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val currentValue by rememberUpdatedState(value)
+    LaunchedEffect(value) {
+        if (state.text.toString() != value) {
+            state.edit { replace(0, length, value) }
+        }
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.distinctUntilChanged().collect { text ->
+            if (text != currentValue) currentOnValueChange(text)
+        }
+    }
+    Column(modifier = modifier) {
+        if (label != null) {
+            CompositionLocalProvider(MiuixLocalContentColor provides c.onBackgroundVariant) {
+                Box(modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)) { label() }
+            }
+        }
+        BasicTextField(
+            state = state,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = enabled,
+            readOnly = readOnly,
+            textStyle = ts,
+            keyboardOptions = keyboardOptions,
+            onKeyboardAction = { performDefault ->
+                val scope = object : KeyboardActionScope {
+                    override fun defaultKeyboardAction(imeAction: ImeAction) = performDefault()
+                }
+                val handler = when (keyboardOptions.imeAction) {
+                    ImeAction.Done -> keyboardActions.onDone
+                    ImeAction.Go -> keyboardActions.onGo
+                    ImeAction.Next -> keyboardActions.onNext
+                    ImeAction.Previous -> keyboardActions.onPrevious
+                    ImeAction.Search -> keyboardActions.onSearch
+                    ImeAction.Send -> keyboardActions.onSend
+                    else -> null
+                }
+                if (handler != null) handler.invoke(scope) else performDefault()
+            },
+            lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.Default,
+            interactionSource = interactionSource,
+            cursorBrush = SolidColor(c.primary),
+            decorator = { innerTextField ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (enabled) c.surfaceContainer else c.disabledSecondary)
+                        .border(1.dp, if (isError) c.error else c.dividerLine, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    leadingIcon?.invoke()
+                    prefix?.let {
+                        CompositionLocalProvider(MiuixLocalContentColor provides c.onBackgroundVariant) { it() }
+                    }
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (state.text.isEmpty() && placeholder != null) {
+                            CompositionLocalProvider(MiuixLocalContentColor provides c.onSurfaceVariantSummary) {
+                                placeholder()
+                            }
+                        }
+                        innerTextField()
+                    }
+                    suffix?.let {
+                        CompositionLocalProvider(MiuixLocalContentColor provides c.onBackgroundVariant) { it() }
+                    }
+                    trailingIcon?.invoke()
+                }
+            }
+        )
+        supportingText?.let {
+            CompositionLocalProvider(MiuixLocalContentColor provides if (isError) c.error else c.onBackgroundVariant) {
+                Box(modifier = Modifier.padding(start = 4.dp, top = 6.dp)) { it() }
+            }
+        }
+    }
+}
+
+@Suppress("DEPRECATION") // visualTransformation 兼容路径：旧 mask 仍由 value-based BasicTextField 处理。
 @Composable
 fun BlyyOutlinedTextField(
     value: String,
@@ -1017,6 +1174,29 @@ fun BlyyOutlinedTextField(
         return
     }
     val c = MiuixTheme.colorScheme
+    if (visualTransformation == VisualTransformation.None) {
+        BlyyStatefulMiuixOutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier,
+            enabled = enabled,
+            readOnly = readOnly,
+            textStyle = textStyle,
+            label = label,
+            placeholder = placeholder,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            prefix = prefix,
+            suffix = suffix,
+            supportingText = supportingText,
+            isError = isError,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            singleLine = singleLine,
+            interactionSource = interactionSource
+        )
+        return
+    }
     val ts = miuixTextStyle(textStyle, TextUnit.Unspecified, null).copy(color = if (enabled) c.onSurface else c.disabledOnSurface)
     Column(modifier = modifier) {
         if (label != null) {

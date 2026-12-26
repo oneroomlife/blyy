@@ -20,7 +20,15 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.HeartBroken
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material3.*
+// 卡片控件统一走 Miuix 适配层：旧两套主题仍渲染 Material3 原实现；
+// Miuix 主题下 Text/Surface/Dropdown/Icon 都进入 Miuix 组件或 Symbol 映射。
+// 立绘暗幕、稀有度渐变和誓约粉仍作为领域美术保留（不随主题改变身份色）。
+import androidx.compose.material3.MaterialTheme
+import com.azurlane.blyy.ui.miuix.BlyyDropdownMenu as DropdownMenu
+import com.azurlane.blyy.ui.miuix.BlyyDropdownMenuItem as DropdownMenuItem
+import com.azurlane.blyy.ui.miuix.BlyyIcon as Icon
+import com.azurlane.blyy.ui.miuix.BlyySurface as Surface
+import com.azurlane.blyy.ui.miuix.BlyyText as Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier

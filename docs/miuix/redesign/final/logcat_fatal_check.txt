@@ -1,6 +1,6 @@
-Checked: 2026-12-26 20:15 Asia/Shanghai
+Checked: 2026-12-26 21:22 Asia/Shanghai
 Device: adb -s 127.0.0.1:5559 (API 35)
 Command: adb -s 127.0.0.1:5559 logcat -d | grep -E 'FATAL EXCEPTION|AndroidRuntime: Process: com.azurlane.blyy|ANR in'
 Result lines: 0
-Scope: final matrix (4 x 33 routes), core state captures, fallback branch, drag recording, old-theme switch test and restore, after final install -r.
-Environment restored: font_scale=1.0, night=no, blyy_debug_force_legacy_glass=0, UI style=Miuix, current page=home.
+Scope: round-two final APK; 4 x 40 route screenshot matrices, core 4 x 5 state captures, fallback branch, drag recording, gallery/menu last-item scroll checks, old-theme Command/Classic light+dark partial captures and restore.
+Environment restored: font_scale=1.0, night=no, blyy_debug_force_legacy_glass=0, navigation_mode=0 and both navbar overlays disabled as originally found, UI style=Miuix, current page=home.

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.*
+import com.azurlane.blyy.ui.miuix.BlyyFilterChip
 import androidx.compose.runtime.*
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
@@ -250,7 +251,9 @@ private fun ModernFilterSection(
                     else -> null
                 }
 
-                FilterChip(
+                // 走共享适配器：Miuix 使用成对主色容器/内容色，不再把稀有度亮色当底叠白字；
+                // 旧两套主题仍把原 colors 原样交给 Material3 FilterChip。
+                BlyyFilterChip(
                     selected = isSelected,
                     onClick = { onSelected(option) },
                     label = { Text(option) },
