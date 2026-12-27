@@ -31,11 +31,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import com.azurlane.blyy.ui.icons.Github
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Update
 import com.azurlane.blyy.ui.miuix.BlyyCircularProgressIndicator as CircularProgressIndicator
@@ -85,9 +89,23 @@ import com.azurlane.blyy.viewmodel.AboutViewModel
 import com.azurlane.blyy.viewmodel.UpdateStatus
 
 private const val REPO_URL = "https://github.com/oneroomlife/blyy"
+private const val ISSUES_URL = "$REPO_URL/issues"
+private const val DISCUSSIONS_URL = "$REPO_URL/discussions"
+private const val PRIVACY_URL = "$REPO_URL/blob/main/PRIVACY.md"
+private const val THIRD_PARTY_NOTICES_URL = "$REPO_URL/blob/main/THIRD_PARTY_NOTICES.md"
+private const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"
 
 /** 更新日志阅读区最大高度：超出后在面板内独立滚动，不把下载入口挤出页面 */
 private val ChangelogViewportMaxHeight = 220.dp
+
+/** 统一打开外部链接；设备没有可用浏览器时给出提示，避免按钮点击直接崩溃。 */
+private fun openExternalUrl(context: Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+    }.onFailure {
+        Toast.makeText(context, "无法打开链接，请稍后重试", Toast.LENGTH_SHORT).show()
+    }
+}
 
 @Composable
 fun AboutScreen(
@@ -115,7 +133,11 @@ fun AboutScreen(
             ) {
                 AppHeaderSection(currentVersion = viewModel.getVersionName())
 
+                AppInfoSection()
+
                 OpenSourceSection(context = context)
+
+                LegalSection(context = context)
 
                 DisclaimerSection(context = context)
 
@@ -211,6 +233,65 @@ private fun AppHeaderSection(currentVersion: String) {
             style = AppTypography.BodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        Spacer(modifier = Modifier.height(AppSpacing.Md))
+
+        Text(
+            text = "一款面向碧蓝航线玩家的开源 Android 语音播放与图鉴应用，同时支持蔚蓝档案与蓝色星原旅谣档案。非官方粉丝作品。",
+            style = AppTypography.BodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = AppSpacing.Xl)
+        )
+    }
+}
+
+@Composable
+private fun AppInfoSection() {
+    BlyySectionPanel(
+        title = "应用信息",
+        icon = Icons.Rounded.Info,
+        accentColor = AppColors.Accent.Cyan
+    ) {
+        Column(
+            modifier = Modifier.padding(AppSpacing.Lg),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.Md)
+        ) {
+            AboutInfoRow(
+                label = "作者 / 维护者",
+                value = "oneroomlife（维护者）\nBLYY Contributors（贡献者）"
+            )
+            AboutInfoRow(
+                label = "开源许可证",
+                value = "GPL-3.0-or-later"
+            )
+            AboutInfoRow(
+                label = "版权",
+                value = "Copyright (C) 2026 BLYY Contributors"
+            )
+        }
+    }
+}
+
+@Composable
+private fun AboutInfoRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.Md),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = label,
+            style = AppTypography.LabelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(96.dp)
+        )
+        Text(
+            text = value,
+            style = AppTypography.BodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
@@ -220,7 +301,7 @@ private fun OpenSourceSection(
 ) {
     val haptic = rememberBlyyHaptics()
     BlyySectionPanel(
-        title = "开源代码",
+        title = "开源与反馈",
         icon = Icons.Rounded.Code,
         accentColor = AppColors.Accent.Cyan
     ) {
@@ -254,10 +335,92 @@ private fun OpenSourceSection(
                     text = "打开仓库",
                     onClick = {
                         haptic(BlyyHaptic.Tick)
-                        val intent = Intent(Intent.ACTION_VIEW, REPO_URL.toUri())
-                        context.startActivity(intent)
+                        openExternalUrl(context, REPO_URL)
                     },
                     icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.Md)
+            ) {
+                BlyySecondaryButton(
+                    text = "问题反馈",
+                    onClick = {
+                        haptic(BlyyHaptic.Tick)
+                        openExternalUrl(context, ISSUES_URL)
+                    },
+                    icon = Icons.Rounded.BugReport,
+                    modifier = Modifier.weight(1f)
+                )
+
+                BlyySecondaryButton(
+                    text = "参与讨论",
+                    onClick = {
+                        haptic(BlyyHaptic.Tick)
+                        openExternalUrl(context, DISCUSSIONS_URL)
+                    },
+                    icon = Icons.Rounded.ChatBubbleOutline,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegalSection(
+    context: Context
+) {
+    val haptic = rememberBlyyHaptics()
+    BlyySectionPanel(
+        title = "法律与隐私",
+        icon = Icons.Rounded.Gavel,
+        accentColor = AppColors.Accent.Gold
+    ) {
+        Column(
+            modifier = Modifier.padding(AppSpacing.Lg),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.Md)
+        ) {
+            Text(
+                text = "以下文件在代码仓库中维护，点击后使用浏览器打开。",
+                style = AppTypography.BodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            BlyyPrimaryButton(
+                text = "隐私政策",
+                onClick = {
+                    haptic(BlyyHaptic.Tick)
+                    openExternalUrl(context, PRIVACY_URL)
+                },
+                icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.Md)
+            ) {
+                BlyySecondaryButton(
+                    text = "第三方许可",
+                    onClick = {
+                        haptic(BlyyHaptic.Tick)
+                        openExternalUrl(context, THIRD_PARTY_NOTICES_URL)
+                    },
+                    icon = Icons.Rounded.Description,
+                    modifier = Modifier.weight(1f)
+                )
+
+                BlyySecondaryButton(
+                    text = "许可证",
+                    onClick = {
+                        haptic(BlyyHaptic.Tick)
+                        openExternalUrl(context, LICENSE_URL)
+                    },
+                    icon = Icons.Rounded.Gavel,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -280,31 +443,25 @@ private fun DisclaimerSection(
             verticalArrangement = Arrangement.spacedBy(AppSpacing.Md)
         ) {
             Text(
-                text = "本应用中涉及的所有角色台词、立绘、语音等内容，其著作权及相关权利均归碧蓝航线游戏公司（Manjuu）所有。",
+                text = "本应用为非官方粉丝作品，与相关游戏公司不存在隶属、授权或合作关系。",
                 style = AppTypography.BodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Text(
-                text = "本应用中涉及的碧蓝档案（Blue Archive）相关角色台词、立绘、语音等内容，其著作权及相关权利均归Nexon Games Co., Ltd. 所有。© 2021-2026 Nexon Games Co., Ltd.",
+                text = "应用中涉及的游戏角色、名称、台词、立绘、语音、图片等素材，其著作权及相关权利归各自权利人所有；上述第三方素材不在本应用的 GPL-3.0-or-later 许可范围内。",
                 style = AppTypography.BodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Text(
-                text = "本应用所使用的游戏资源链接均来源于碧蓝航线Wiki（https://wiki.biligame.com/blhx），仅供学习交流使用，不得用于任何商业用途。",
+                text = "图鉴与资料数据来源：碧蓝航线 Wiki（https://wiki.biligame.com/blhx）、GameKee 蔚蓝档案 Wiki（https://www.gamekee.com/ba）、GameKee 蓝色星原旅谣图鉴（https://v3.gamekee.com/azur）。",
                 style = AppTypography.BodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Text(
-                text = "本应用所使用的碧蓝档案游戏资源链接均来源于Gamekee碧蓝档案Wiki（https://www.gamekee.com/ba/），特此致谢。",
-                style = AppTypography.BodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Text(
-                text = "如有任何侵权问题，请联系开发者处理。",
+                text = "如权利人认为内容不当，请通过 GitHub Issues 联系处理。",
                 style = AppTypography.BodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -313,8 +470,7 @@ private fun DisclaimerSection(
                 text = "访问碧蓝航线官方网站",
                 onClick = {
                     haptic(BlyyHaptic.Tick)
-                        val intent = Intent(Intent.ACTION_VIEW, "https://game.bilibili.com/blhx/".toUri())
-                    context.startActivity(intent)
+                    openExternalUrl(context, "https://game.bilibili.com/blhx/")
                 },
                 icon = Icons.AutoMirrored.Rounded.OpenInNew,
                 modifier = Modifier.fillMaxWidth()

@@ -3,6 +3,7 @@ package com.azurlane.blyy.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.azurlane.blyy.BuildConfig
 import com.azurlane.blyy.util.AppUpdateChecker
 import com.azurlane.blyy.util.ManualCheckResult
 import com.azurlane.blyy.util.ManualCheckStatus
@@ -156,5 +157,6 @@ class AboutViewModel @Inject constructor(
         }
     }
 
-    fun getVersionName(): String = updateChecker.getAppVersion()
+    /** 直接取自构建配置（app/build.gradle.kts 的 appVersionName），不写死版本号。 */
+    fun getVersionName(): String = BuildConfig.VERSION_NAME
 }
