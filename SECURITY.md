@@ -6,8 +6,8 @@ We release patches for security vulnerabilities for the following versions:
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 1.0.x   | :white_check_mark: |
-| < 1.0   | :x:                |
+| 3.2.x   | :white_check_mark: |
+| < 3.2   | :x:                |
 
 ## Reporting a Vulnerability
 
@@ -51,15 +51,20 @@ When using BLYY:
 
 - Only download the app from official sources
 - Keep your Android system updated
-- Do not share your personal data through the app
+- Do not share API keys, game UIDs, chat content, or other sensitive data in public issues, screenshots, exported backups, or diagnostic packages
+- Review [PRIVACY.md](PRIVACY.md) before using AI chat, backups, or the game assistant
 - Report any suspicious behavior
 
 ## Known Security Considerations
 
-- This app fetches data from public wiki sources
-- No user authentication is required
-- All data is stored locally on the device
-- No sensitive user data is collected or transmitted
+- The app fetches public data from 碧蓝航线 Wiki, GameKee and the Bilibili game assistant API. When you use the assistant, your game UID and server ID are sent to `le3-api.game.bilibili.com` (`AssistantRepository.kt`).
+- 啾信 (AI chat) sends prompts, long-term memory summaries, recent messages and your API key to the OpenAI-compatible endpoint you configure. The developer does not operate an intermediate server (`JiuxinApiRepository.kt`).
+- Update checks contact GitHub (`AppUpdateChecker.kt`). The app also fetches public JSON configuration from raw.githubusercontent.com, jsDelivr and Gitee (`RemoteConfigFetcher.kt`); these services receive normal network metadata such as IP address, time and User-Agent.
+- There is no account system, advertising SDK, analytics SDK, or remote crash-reporting SDK. Logs and crash records stay in the app's private storage unless you explicitly export and share a diagnostic package (`util/diagnostics/`). The package's DataStore snapshot is only partially redacted and can contain short plaintext values such as nicknames, prompts, memories, or very short chat payloads; review [PRIVACY.md](PRIVACY.md) before sharing.
+- API keys, AI API configurations, the AI chat session list (`ai_chat_sessions`, which includes per-session prompts and API-key copies), 啾信 presets and game UID/server are encrypted with AES-256-GCM via Android Keystore. If Keystore is unavailable, encryption falls back to plaintext; chat message bodies (`ai_session_msgs_*`), long-term memories, persona configurations, the default system prompt, current-session IDs and ordering, nicknames and playback sessions are stored in plaintext (`SecretCipher.kt`, `PlayerSettingsDataStore.kt`).
+- Android system backup is allowed (`android:allowBackup="true"`). The backup rules exclude only the DataStore file, so Room data, shared preferences, files and app-specific external files may be included in device/cloud backup depending on the device and user settings (`AndroidManifest.xml`, `res/xml/backup_rules.xml`).
+- Backups produced by the app are unencrypted JSON and are enabled by default for automatic local backups. They exclude API keys, API configurations, the AI chat session list and message bodies, 啾信 presets, game UID/server, icon paths and cache/backup state, but include preferences such as nickname, AI endpoint URLs, the default system prompt, persona configurations, long-term memories, current-session ID and session ordering (`BackupManager.kt`, `PlayerSettingsDataStore.kt`).
+- See [PRIVACY.md](PRIVACY.md) for the full data map, recipients, retention and deletion methods, each linked to source locations.
 
 ---
 
