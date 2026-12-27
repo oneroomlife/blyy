@@ -48,7 +48,6 @@ import com.azurlane.blyy.ui.theme.isCommandCenter
 import com.azurlane.blyy.ui.miuix.isMiuixUi
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.unit.sp
@@ -123,12 +122,9 @@ fun BlyyConfirmDialog(
                         },
                         modifier = Modifier.weight(1f),
                         minHeight = 48.dp,
-                        colors = MiuixButtonDefaults.buttonColors(
-                            color = c.secondaryContainer,
-                            contentColor = c.onSecondaryContainer
-                        )
+                        colors = MiuixButtonDefaults.buttonColors()
                     ) {
-                        MiuixText(dismissText, style = MiuixTheme.textStyles.button, color = c.onSecondaryContainer)
+                        MiuixText(dismissText, style = MiuixTheme.textStyles.button, color = c.onSecondaryVariant)
                     }
                     MiuixButton(
                         onClick = {
@@ -276,11 +272,12 @@ fun BlyyFormDialog(
         OverlayDialog(show = true, title = title, onDismissRequest = onDismiss) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 // 横屏 + 较大字体下表单内容可能高于 Miuix Dialog 的内容槽位：
-                // 内容区独立滚动，操作按钮固定在底部，避免被裁剪。
+                // 内容区占用“扣除按钮后剩余的高度”（fill=false 时高度不足则按内容收缩），
+                // 超出部分独立滚动，操作按钮固定在底部；不再用写死的 140dp 裁切内容。
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 140.dp)
+                        .weight(1f, fill = false)
                         .verticalScroll(rememberScrollState())
                 ) {
                     icon?.invoke()

@@ -10,11 +10,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.azurlane.blyy.ui.components.BlyyScreenScaffold
 import com.azurlane.blyy.ui.components.BlyyTopBar
 import com.azurlane.blyy.ui.components.drawerMenuItems
 import com.azurlane.blyy.ui.miuix.LocalMiuixBottomClearance
 import com.azurlane.blyy.ui.miuix.MiuixIconBadge
+import com.azurlane.blyy.ui.miuix.MiuixGlassScreenScaffold
 import com.azurlane.blyy.ui.miuix.MiuixSectionPanel
 import com.azurlane.blyy.ui.miuix.miuixSymbolFor
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -44,7 +44,7 @@ internal fun MiuixMenuScreen(
     val arrowIcon = remember { MiuixIcons.Symbol.ChevronForward.toImageVector() }
     val bottomClearance = LocalMiuixBottomClearance.current
 
-    BlyyScreenScaffold(
+    MiuixGlassScreenScaffold(
         topBar = {
             BlyyTopBar(
                 title = "功能中心",
@@ -53,11 +53,9 @@ internal fun MiuixMenuScreen(
         }
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
             contentPadding = PaddingValues(
-                start = 12.dp,
-                end = 12.dp,
-                top = 8.dp,
+                top = padding.calculateTopPadding(),
                 bottom = bottomClearance + 12.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)

@@ -14,8 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.azurlane.blyy.ui.components.BlyyScreenScaffold
 import com.azurlane.blyy.ui.components.BlyyTopBar
+import com.azurlane.blyy.ui.miuix.MiuixGlassScreenScaffold
 import com.azurlane.blyy.ui.miuix.MiuixPrimaryButton
 import com.azurlane.blyy.ui.miuix.MiuixSectionPanel
 import com.azurlane.blyy.ui.miuix.MiuixSecondaryButton
@@ -42,7 +42,7 @@ internal fun MiuixArchiveSwitcherScreen(
     val allSelected = ArchiveType.switcherOrder.all { it in visibleTabs }
     val c = MiuixTheme.colorScheme
 
-    BlyyScreenScaffold(
+    MiuixGlassScreenScaffold(
         topBar = {
             BlyyTopBar(
                 title = "档案切换按钮",
@@ -52,8 +52,8 @@ internal fun MiuixArchiveSwitcherScreen(
         }
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "explain") {

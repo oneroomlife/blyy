@@ -52,6 +52,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.azurlane.blyy.ui.theme.*
 import com.azurlane.blyy.ui.miuix.MiuixGalleryTopBar
+import top.yukonga.miuix.kmp.blur.Backdrop
 import com.azurlane.blyy.viewmodel.ArchiveType
 import com.azurlane.blyy.viewmodel.GalleryIntent
 import com.azurlane.blyy.viewmodel.GalleryViewState
@@ -101,7 +102,9 @@ internal fun AdaptiveGalleryTopBar(
     isRefreshing: Boolean = false,
     isCacheHit: Boolean = false,
     cacheTimestamp: Long = 0L,
-    onHeaderHeightChanged: (Int) -> Unit = {}
+    onHeaderHeightChanged: (Int) -> Unit = {},
+    miuixBackdrop: Backdrop? = null,
+    miuixIsContentScrolled: Boolean = false
 ) {
     val uiStyle = LocalUiStyle.current
     if (uiStyle == UiStyle.MIUIX) {
@@ -119,7 +122,12 @@ internal fun AdaptiveGalleryTopBar(
             archiveType = archiveType,
             onSwitchArchive = onSwitchArchive,
             visibleArchiveTabs = visibleArchiveTabs,
-            onHeaderHeightChanged = onHeaderHeightChanged
+            isSearchFocused = isSearchFocused,
+            onSearchFocusChange = onSearchFocusChange,
+            searchFocusRequester = searchFocusRequester,
+            onHeaderHeightChanged = onHeaderHeightChanged,
+            backdrop = miuixBackdrop,
+            isContentScrolled = miuixIsContentScrolled
         )
         return
     }

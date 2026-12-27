@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -123,19 +126,28 @@ fun ShipDetailScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
         ) {
             // 首次加载与手动刷新都要有可见反馈：详情页的四块数据来自不同链路，
             // 没有任何指示时页面会先渲染一排"暂未解析到…"，像是坏了
             if (state.isRefreshing || state.isLoading) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = padding.calculateTopPadding())
+                )
             }
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    horizontal = AppSpacing.Screen.Horizontal,
-                    vertical = AppSpacing.Sm
+                    start = padding.calculateStartPadding(LocalLayoutDirection.current) + AppSpacing.Screen.Horizontal,
+                    top = if (state.isRefreshing || state.isLoading) {
+                        AppSpacing.Sm
+                    } else {
+                        padding.calculateTopPadding() + AppSpacing.Sm
+                    },
+                    end = padding.calculateEndPadding(LocalLayoutDirection.current) + AppSpacing.Screen.Horizontal,
+                    bottom = AppSpacing.Sm + padding.calculateBottomPadding()
                 ),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.Sm)
             ) {

@@ -44,6 +44,9 @@ import androidx.compose.material3.MaterialTheme
 import com.azurlane.blyy.ui.miuix.BlyySurface as Surface
 import com.azurlane.blyy.ui.miuix.BlyyText as Text
 import com.azurlane.blyy.ui.miuix.blyyRipple as ripple
+import com.azurlane.blyy.ui.miuix.MiuixPrimaryButton
+import com.azurlane.blyy.ui.miuix.MiuixSecondaryButton
+import com.azurlane.blyy.ui.miuix.isMiuixUi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -76,6 +79,13 @@ import com.azurlane.blyy.ui.theme.blyyDepth
 import com.azurlane.blyy.ui.theme.blyyDepthShadow
 import com.azurlane.blyy.viewmodel.GameScore
 import com.azurlane.blyy.viewmodel.HintItem
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Starred
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 识舰娘玩法（看图/听音）共享组件库。
@@ -637,6 +647,10 @@ fun GuessSettlementDialog(
     onExit: () -> Unit,
     onContinue: () -> Unit
 ) {
+    if (isMiuixUi()) {
+        MiuixGuessSettlementDialog(score, onDismiss, onExit, onContinue)
+        return
+    }
     BlyyFormDialog(
         onDismiss = onDismiss,
         title = "游戏结算",
@@ -758,6 +772,183 @@ fun GuessSettlementDialog(
             )
         }
     )
+}
+
+/**
+ * Miuix 结算弹窗 — 紧凑信息布局。
+ *
+ * 旧布局把 64dp 星章 + 大号得分卡 + 三列统计 + 平均分纵向堆叠，在 480dp 高的横屏窗口里
+ * 会被 Miuix Dialog 的 2/3 高度上限压到只剩半张得分卡。这里保留全部信息，改为：
+ * 40dp 高的图标 + 一行式总分卡、四格紧凑统计和一行平均分；正常字号下可在 320dp 弹窗内完整显示，
+ * 更大字号由 [BlyyFormDialog] 的自适应滚动槽兜底。
+ */
+@Composable
+private fun MiuixGuessSettlementDialog(
+    score: GameScore,
+    onDismiss: () -> Unit,
+    onExit: () -> Unit,
+    onContinue: () -> Unit
+) {
+    val c = MiuixTheme.colorScheme
+    val textStyles = MiuixTheme.textStyles
+    val starIcon = remember { MiuixIcons.Symbol.Starred.toImageVector() }
+
+    BlyyFormDialog(
+        onDismiss = onDismiss,
+        title = "游戏结算",
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MiuixSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = c.primaryContainer,
+                    contentColor = c.onPrimaryContainer
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .background(c.onPrimaryContainer.copy(alpha = 0.16f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            MiuixIcon(
+                                imageVector = starIcon,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = c.onPrimaryContainer
+                            )
+                        }
+                        MiuixText(
+                            text = "总得分",
+                            style = textStyles.footnote1,
+                            color = c.onPrimaryContainer.copy(alpha = 0.82f),
+                            maxLines = 1
+                        )
+                        Spacer(Modifier.weight(1f))
+                        MiuixText(
+                            text = "${score.totalScore}",
+                            style = textStyles.title1,
+                            fontWeight = FontWeight.Bold,
+                            color = c.onPrimaryContainer,
+                            maxLines = 1
+                        )
+                        if (score.totalPossibleScore > 0) {
+                            Column(horizontalAlignment = Alignment.End) {
+                                MiuixText(
+                                    text = "满分",
+                                    style = textStyles.footnote2,
+                                    color = c.onPrimaryContainer.copy(alpha = 0.72f),
+                                    maxLines = 1
+                                )
+                                MiuixText(
+                                    text = "${score.totalPossibleScore} 分",
+                                    style = textStyles.title4,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = c.onPrimaryContainer,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    MiuixSettlementStat("答对", "${score.correctAnswers}/${score.totalQuestions}", Modifier.weight(1f))
+                    MiuixSettlementStat("正确率", "${(score.accuracy * 100).toInt()}%", Modifier.weight(1f))
+                    MiuixSettlementStat("跳过", "${score.skippedQuestions}", Modifier.weight(1f))
+                    MiuixSettlementStat("提示", "${score.hintsUsedTotal}", Modifier.weight(1f))
+                }
+
+                if (score.totalQuestions > 0) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MiuixText(
+                            text = "平均得分 ",
+                            style = textStyles.footnote1,
+                            color = c.onSurfaceVariantSummary,
+                            maxLines = 1
+                        )
+                        MiuixText(
+                            text = String.format("%.1f", score.averageScore),
+                            style = textStyles.title4,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.onSurface,
+                            maxLines = 1
+                        )
+                        MiuixText(
+                            text = " 分",
+                            style = textStyles.footnote1,
+                            color = c.onSurfaceVariantSummary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            MiuixPrimaryButton(
+                text = "继续游戏",
+                onClick = onContinue
+            )
+        },
+        dismissButton = {
+            MiuixSecondaryButton(
+                text = "退出",
+                onClick = onExit
+            )
+        }
+    )
+}
+
+/** Miuix 结算统计小格：两行结构，四格等宽，避免把弹窗撑高。 */
+@Composable
+private fun MiuixSettlementStat(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    val c = MiuixTheme.colorScheme
+    val textStyles = MiuixTheme.textStyles
+    MiuixSurface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = c.secondaryVariant,
+        contentColor = c.onSecondaryVariant
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            MiuixText(
+                text = label,
+                style = textStyles.footnote2,
+                color = c.onSurfaceVariantSummary,
+                maxLines = 1
+            )
+            MiuixText(
+                text = value,
+                style = textStyles.title4,
+                fontWeight = FontWeight.SemiBold,
+                color = c.onSurface,
+                maxLines = 1
+            )
+        }
+    }
 }
 
 /** 结算统计项 */

@@ -23,9 +23,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.azurlane.blyy.ui.components.BlyyConfirmDialog
-import com.azurlane.blyy.ui.components.BlyyScreenScaffold
 import com.azurlane.blyy.ui.components.BlyyTopBar
 import com.azurlane.blyy.ui.miuix.MiuixIconBadge
+import com.azurlane.blyy.ui.miuix.MiuixGlassScreenScaffold
 import com.azurlane.blyy.ui.miuix.MiuixSectionPanel
 import com.azurlane.blyy.ui.theme.MiuixAppearanceMode
 import com.azurlane.blyy.ui.theme.UiStyle
@@ -102,7 +102,7 @@ internal fun MiuixSettingsScreen(
         }
     }
 
-    BlyyScreenScaffold(
+    MiuixGlassScreenScaffold(
         topBar = {
             BlyyTopBar(
                 title = "设置",
@@ -112,8 +112,9 @@ internal fun MiuixSettingsScreen(
         }
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            // 顶部留白放进内容 padding：首项在标题下，滚动后卡片可进入顶栏的渐进模糊带。
+            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "appearance") {

@@ -2,6 +2,7 @@ package com.azurlane.blyy.ui.miuix
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,7 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -26,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,16 +40,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.azurlane.blyy.ui.components.BlyySegmentOption
 import com.azurlane.blyy.ui.components.DrawerMenuItem
 import com.azurlane.blyy.ui.components.drawerMenuItems
 import com.azurlane.blyy.viewmodel.ArchiveType
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -55,6 +66,8 @@ import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixProgress
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults as MiuixProgressDefaults
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Surface
@@ -64,6 +77,8 @@ import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
@@ -86,6 +101,12 @@ val LocalMiuixGrouped = staticCompositionLocalOf { false }
  * 只有显示底栏的三个一级入口消费它；其余页面底栏隐藏，读取为 0dp。
  */
 val LocalMiuixBottomClearance = compositionLocalOf { 0.dp }
+
+/** 玻璃顶栏采样所需的页面级 backdrop；只在 MiuixGlassScreenScaffold 的覆盖层子树中提供。 */
+val LocalMiuixTopBarBackdrop = compositionLocalOf<Backdrop?> { null }
+
+/** 与页面唯一垂直滚动 owner 绑定的 MiuixScrollBehavior；驱动 GlassTopAppBar 渐进模糊与收缩。 */
+val LocalMiuixTopBarScrollBehavior = compositionLocalOf<ScrollBehavior?> { null }
 
 @Composable
 fun MiuixScreenBackground(
@@ -110,9 +131,55 @@ fun MiuixTopBar(
     val c = MiuixTheme.colorScheme
     val backIcon = remember { MiuixIcons.Symbol.Back.toImageVector() }
     val menuIcon = remember { MiuixIcons.Symbol.Menu.toImageVector() }
+    val topBarBackdrop = LocalMiuixTopBarBackdrop.current
+    val topBarScrollBehavior = LocalMiuixTopBarScrollBehavior.current
+    // 标题+副标题在 52dp 紧凑栏内垂直居中：1.3× 可容纳，再大只保留标题，避免顶部被裁切。
+    val accessibleSubtitle = if (LocalDensity.current.fontScale <= 1.3f) subtitle.orEmpty() else ""
+    if (topBarBackdrop != null && topBarScrollBehavior != null) {
+        // 官方 GlassTopAppBar：progressiveBlur 在和滚动状态不符时关闭；页面内容录制在 backdrop 里，
+        // 顶栏是录制层外的覆盖层，渐进模糊带只采样其下方真实滚动内容，不会采样自己。
+        GlassTopAppBar(
+            title = title,
+            subtitle = accessibleSubtitle,
+            modifier = modifier,
+            expandable = false,
+            progressiveBlur = true,
+            backdrop = topBarBackdrop,
+            scrollBehavior = topBarScrollBehavior,
+            // 使用官方默认渐雾带：渐隐从底边内侧开始，并向顶栏下方延伸 BandOverhang，
+            // 随实测标题/副标题高度自适应，不在本组件里自造第二套渐变。
+            defaultWindowInsetsPadding = true,
+            navigationIcon = {
+                when {
+                    onBackClick != null -> {
+                        GlassIconButton(onClick = onBackClick) {
+                            Icon(
+                                imageVector = backIcon,
+                                contentDescription = "返回",
+                                tint = c.onSurface,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                    onMenuClick != null -> {
+                        GlassIconButton(onClick = onMenuClick) {
+                            Icon(
+                                imageVector = menuIcon,
+                                contentDescription = "菜单",
+                                tint = c.onSurface,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            actions = actions
+        )
+        return
+    }
     SmallTopAppBar(
         title = title,
-        subtitle = subtitle.orEmpty(),
+        subtitle = accessibleSubtitle,
         modifier = modifier,
         color = c.surface,
         titleColor = c.onSurface,
@@ -152,6 +219,66 @@ fun MiuixTopBar(
         },
         actions = actions
     )
+}
+
+/**
+ * Miuix 渐雾顶栏页面骨架：内容层先绘制并录制到局部 backdrop，顶栏覆盖在其上。
+ * 页面内容因此可以滚动到顶栏下方被渐进模糊，顶栏自身绝不进入采样层。
+ * content 收到的是“初始内容内边距”（含实测顶栏高度），应作为列表的 contentPadding 使用，
+ * 而不是把整个列表用 padding() 包在顶栏下方，否则滚动内容无法经过模糊带。
+ */
+@Composable
+fun MiuixGlassScreenScaffold(
+    modifier: Modifier = Modifier,
+    topBar: @Composable () -> Unit,
+    floatingBottomInset: Dp = 0.dp,
+    content: @Composable (PaddingValues) -> Unit
+) {
+    val c = MiuixTheme.colorScheme
+    val backdrop = rememberLayerBackdrop()
+    val scrollBehavior = MiuixScrollBehavior()
+    var topBarHeightPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val topBarHeight = if (topBarHeightPx > 0) {
+        with(density) { topBarHeightPx.toDp() }
+    } else {
+        statusTop + 64.dp
+    }
+    Box(modifier = modifier.fillMaxSize().background(c.surface)) {
+        // 录制层：内容全屏延伸到顶栏下方；顶栏在兄弟层，不会进入采样源。
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(backdrop)
+                .background(c.surface)
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
+        ) {
+            content(
+                PaddingValues(
+                    start = 12.dp,
+                    end = 12.dp,
+                    top = topBarHeight + 4.dp,
+                    bottom = floatingBottomInset + 20.dp
+                )
+            )
+        }
+        // 顶栏覆盖层：官方 GlassTopAppBar 读取上面录制的 backdrop，绘制渐进模糊带。
+        // 只给顶栏子树提供 backdrop/scrollBehavior，避免页面深层再出现的顶栏意外复用同一采样源。
+        CompositionLocalProvider(
+            LocalMiuixTopBarBackdrop provides backdrop,
+            LocalMiuixTopBarScrollBehavior provides scrollBehavior
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .onSizeChanged { topBarHeightPx = it.height }
+            ) {
+                topBar()
+            }
+        }
+    }
 }
 
 @Composable
@@ -204,7 +331,6 @@ fun MiuixSecondaryButton(
     enabled: Boolean = true,
     icon: ImageVector? = null
 ) {
-    val c = MiuixTheme.colorScheme
     top.yukonga.miuix.kmp.basic.Button(
         onClick = onClick,
         modifier = modifier,
@@ -212,12 +338,10 @@ fun MiuixSecondaryButton(
         cornerRadius = 16.dp,
         minWidth = 64.dp,
         minHeight = 48.dp,
-        colors = ButtonDefaults.buttonColors(
-            color = c.secondaryContainer,
-            contentColor = c.onSecondaryContainer,
-            disabledColor = c.disabledSecondary,
-            disabledContentColor = c.disabledOnSecondary
-        ),
+        // 使用官方次级按钮默认色：secondaryVariant / onSecondaryVariant，
+        // 禁用态也是官方 disabledSecondaryVariant / disabledOnSecondaryVariant。
+        // 之前误用 secondaryContainer / onSecondaryContainer（#A9A9A9 灰字配 #F0F0F0 灰底）导致按钮发灰不可读。
+        colors = ButtonDefaults.buttonColors(),
         insideMargin = PaddingValues(horizontal = 20.dp, vertical = 11.dp)
     ) {
         if (icon != null) {
@@ -540,8 +664,8 @@ fun <T> MiuixSegmentedControl(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = c.secondaryContainer,
-        contentColor = c.onSecondaryContainer
+        color = c.secondaryVariant,
+        contentColor = c.onSecondaryVariant
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(4.dp),
@@ -554,7 +678,7 @@ fun <T> MiuixSegmentedControl(
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp),
                     color = if (isSelected) c.primary else Color.Transparent,
-                    contentColor = if (isSelected) c.onPrimary else c.onSecondaryContainer
+                    contentColor = if (isSelected) c.onPrimary else c.onSecondaryVariant
                 ) {
                     Row(
                         modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp),
@@ -800,12 +924,7 @@ fun MiuixArchiveSwitcherSheet(
                     onClick = onShowAll,
                     enabled = !allSelected,
                     minHeight = 48.dp,
-                    colors = ButtonDefaults.buttonColors(
-                        color = c.secondaryContainer,
-                        contentColor = c.onSecondaryContainer,
-                        disabledColor = c.disabledSecondary,
-                        disabledContentColor = c.disabledOnSecondary
-                    )
+                    colors = ButtonDefaults.buttonColors()
                 ) {
                     Text("全部显示", style = MiuixTheme.textStyles.button)
                 }

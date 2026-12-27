@@ -80,6 +80,7 @@ import com.azurlane.blyy.ui.miuix.isMiuixUi
 import com.azurlane.blyy.ui.miuix.MiuixSearchBar
 import com.azurlane.blyy.ui.miuix.MiuixSegmentedControl
 import com.azurlane.blyy.ui.miuix.MiuixTabRow
+import com.azurlane.blyy.ui.miuix.MiuixGlassScreenScaffold
 import top.yukonga.miuix.kmp.basic.Card as MiuixCardView
 import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
 import com.azurlane.blyy.ui.theme.rememberReducedMotion
@@ -356,20 +357,13 @@ fun BlyyScreenScaffold(
     content: @Composable (contentPadding: PaddingValues) -> Unit
 ) {
     if (isMiuixUi()) {
-        com.azurlane.blyy.ui.miuix.MiuixScreenBackground(modifier = modifier) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                // Miuix SmallTopAppBar 自行把背景延伸到状态栏；此处不再额外 statusBarsPadding
-                topBar()
-                content(
-                    PaddingValues(
-                        start = 12.dp,
-                        end = 12.dp,
-                        top = 4.dp,
-                        bottom = floatingBottomInset + 20.dp
-                    )
-                )
-            }
-        }
+        // 统一走渐进玻璃顶栏骨架：内容先进入局部 backdrop，顶栏是覆盖层。
+        MiuixGlassScreenScaffold(
+            modifier = modifier,
+            topBar = topBar,
+            floatingBottomInset = floatingBottomInset,
+            content = content
+        )
         return
     }
     AdaptiveScreenBackground(modifier = modifier) {

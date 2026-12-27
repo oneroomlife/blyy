@@ -98,6 +98,9 @@ import com.azurlane.blyy.ui.screens.gallery.AdaptiveGalleryTopBar
 import com.azurlane.blyy.ui.screens.gallery.FacetFilterBottomSheet
 import com.azurlane.blyy.ui.screens.gallery.ModernFilterBottomSheet
 import com.azurlane.blyy.ui.screens.gallery.rememberSearchHistory
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class, FlowPreview::class)
 @Composable
@@ -132,6 +135,12 @@ fun GalleryScreen(
     val focusManager = LocalFocusManager.current
     var showFilterSheet by remember { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
+    val isMiuixGallery = LocalUiStyle.current == UiStyle.MIUIX
+    val galleryBackdrop = rememberLayerBackdrop()
+    // 派生布尔值：只在“顶部 ↔ 已滚动”翻转时触发重组，不跟随每个滚动像素刷新顶栏。
+    val galleryIsContentScrolled by remember(gridState) {
+        derivedStateOf { gridState.canScrollBackward }
+    }
 
     // 长按菜单：目标舰娘非空时展示精致底部菜单（自定义图片/誓约/立绘/Wiki）
     var contextMenuShip by remember { mutableStateOf<Ship?>(null) }
@@ -198,8 +207,15 @@ fun GalleryScreen(
 
     var isTopBarVisible by remember { mutableStateOf(true) }
 
+    // Miuix 顶栏包含状态栏与搜索/标签区：按实测高度整条移出屏幕，避免高密度/大字体设备上
+    // 固定 -300px 只移走一半；旧两套主题继续使用原有常量，不改变既有动画节奏。
+    val topBarHideOffset = if (isMiuixGallery && headerHeightPx > 0) {
+        -headerHeightPx.toFloat()
+    } else {
+        AppSpacing.TopBar.HideOffsetPx
+    }
     val topBarOffset by animateFloatAsState(
-        targetValue = if (isTopBarVisible) 0f else AppSpacing.TopBar.HideOffsetPx,
+        targetValue = if (isTopBarVisible) 0f else topBarHideOffset,
         animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
         label = "topBarOffset"
     )
@@ -281,10 +297,14 @@ fun GalleryScreen(
         }
     }
 
-    // 下拉面板是否可见 — 用于显示遮罩
-    val isDropdownVisible = isSearchFocused && isTopBarVisible &&
-        ((searchInput.isEmpty() && searchHistory.history.isNotEmpty()) ||
-         (searchInput.isNotEmpty() && suggestions.isNotEmpty()))
+    // 下拉面板是否可见 — 用于显示遮罩。Miuix 顶栏只内联展示“有输入且命中的建议”，
+    // 不与旧主题的历史下拉共用条件，避免出现“背景变暗但顶栏下没有面板”的悬空遮罩。
+    val isDropdownVisible = isSearchFocused && isTopBarVisible && if (isMiuixGallery) {
+        searchInput.isNotBlank() && suggestions.isNotEmpty()
+    } else {
+        (searchInput.isEmpty() && searchHistory.history.isNotEmpty()) ||
+            (searchInput.isNotEmpty() && suggestions.isNotEmpty())
+    }
 
     /**
      * 收藏/取消收藏的提示语。
@@ -333,7 +353,6 @@ fun GalleryScreen(
     AdaptiveScreenBackground(
         modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
     ) {
-        val isMiuixGallery = LocalUiStyle.current == UiStyle.MIUIX
         val miuixBottomClearance = LocalMiuixBottomClearance.current
         val statusBarTopPadding = if (isMiuixGallery) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         // 顶部栏已合并为单面板：用实测高度（px→dp）替代旧的固定内边距，
@@ -359,6 +378,16 @@ fun GalleryScreen(
             AppSpacing.Card.MinWidth
         }
 
+        // Miuix 玻璃顶栏：只把列表/空错载内容录制进局部 backdrop；顶栏与弹层是兄弟/外层，
+        // 不进入采样源。旧两套主题 modifier 保持为空，不改变原渲染路径。
+        val contentSamplingModifier = if (isMiuixGallery) {
+            Modifier
+                .layerBackdrop(galleryBackdrop)
+                .background(MiuixTheme.colorScheme.surface)
+        } else {
+            Modifier
+        }
+        Box(modifier = Modifier.fillMaxSize().then(contentSamplingModifier)) {
         when {
             // 1. 首次加载中（无数据）→ 全屏 shimmer
             state.isLoading && filteredShips.isEmpty() -> {
@@ -487,15 +516,20 @@ fun GalleryScreen(
                     }
             )
         }
+        }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
+                    // 三套主题共用同一组滚动隐藏动画：下滑时整条上滑淡出，停手 200ms 后回场。
+                    // Miuix 的玻璃底带/控件只在回场且内容仍在其下方时显示，不会在隐藏后残留。
                     translationY = topBarOffset
                     alpha = topBarAlpha
                 }
-                .windowInsetsPadding(WindowInsets.statusBars)
+                .then(
+                    if (isMiuixGallery) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars)
+                )
         ) {
             AdaptiveGalleryTopBar(
                 // 标题统一由 ArchiveType 提供：新增档案不再需要在这里加 when 分支
@@ -550,7 +584,9 @@ fun GalleryScreen(
                 isRefreshing = state.isRefreshing,
                 isCacheHit = state.isCacheHit,
                 cacheTimestamp = state.cacheTimestamp,
-                onHeaderHeightChanged = { headerHeightPx = it }
+                onHeaderHeightChanged = { headerHeightPx = it },
+                miuixBackdrop = if (isMiuixGallery) galleryBackdrop else null,
+                miuixIsContentScrolled = galleryIsContentScrolled
             )
         }
     }

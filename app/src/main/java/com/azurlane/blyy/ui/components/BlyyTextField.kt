@@ -110,8 +110,14 @@ fun BlyyTextField(
                 label = label ?: placeholder.orEmpty(),
                 useLabelAsPlaceholder = label == null,
                 colors = top.yukonga.miuix.kmp.basic.TextFieldDefaults.textFieldColors(
-                    backgroundColor = if (enabled) c.secondaryContainer else c.disabledSecondary,
-                    labelColor = if (isError) c.error else c.onSecondaryContainer,
+                    // 次级表面用 secondaryVariant；占位/浮动标签用 onSurfaceVariantSummary，
+                    // 避免默认 onSecondaryContainer（#A9A9A9 on #F0F0F0）在按钮旁显得灰蒙蒙。
+                    backgroundColor = if (enabled) c.secondaryVariant else c.disabledSecondaryVariant,
+                    labelColor = when {
+                        isError -> c.error
+                        !enabled -> c.disabledOnSecondaryVariant
+                        else -> c.onSurfaceVariantSummary
+                    },
                     borderColor = if (isError) c.error else c.primary
                 ),
                 lineLimits = if (singleLine) {

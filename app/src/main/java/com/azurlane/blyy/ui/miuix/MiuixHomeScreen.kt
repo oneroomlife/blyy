@@ -21,7 +21,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.azurlane.blyy.data.model.Ship
-import com.azurlane.blyy.ui.components.BlyyScreenScaffold
 import com.azurlane.blyy.ui.components.BlyyTopBar
 import com.azurlane.blyy.ui.components.ShipCard
 import com.azurlane.blyy.ui.theme.AppSpacing
@@ -53,17 +52,20 @@ internal fun MiuixHomeScreen(
     val cardMinWidth = if (LocalDensity.current.fontScale >= 1.25f) 172.dp else 148.dp
     val bottomClearance = LocalMiuixBottomClearance.current
     val emptyIcon = remember { MiuixIcons.Symbol.FavoritesFill.toImageVector() }
-    BlyyScreenScaffold(
+    MiuixGlassScreenScaffold(
         topBar = {
             BlyyTopBar(title = "我的后宅", onMenuClick = onOpenMenu)
         }
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        // 顶栏是覆盖层；水平安全边距放外层，顶部留给列表 contentPadding，内容才能滚进模糊带下方。
+        Box(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
             when {
                 state.isLoading && state.favoriteShips.isEmpty() -> {
                     MiuixLoadingState(
                         message = "正在准备后宅…",
-                        modifier = Modifier.align(Alignment.Center).padding(bottom = bottomClearance)
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(top = padding.calculateTopPadding(), bottom = bottomClearance)
                     )
                 }
                 state.favoriteShips.isEmpty() && state.error != null -> {
@@ -73,12 +75,16 @@ internal fun MiuixHomeScreen(
                         modifier = Modifier
                             .align(Alignment.Center)
                             .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .padding(top = padding.calculateTopPadding())
                             .padding(bottom = bottomClearance)
                     )
                 }
                 state.favoriteShips.isEmpty() -> {
                     Box(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = bottomClearance),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 24.dp)
+                            .padding(top = padding.calculateTopPadding(), bottom = bottomClearance),
                         contentAlignment = Alignment.Center
                     ) {
                         MiuixEmptyState(
@@ -94,7 +100,10 @@ internal fun MiuixHomeScreen(
                     Column(modifier = Modifier.fillMaxSize()) {
                         state.error?.let { err ->
                             Surface(
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = padding.calculateTopPadding())
+                                    .padding(bottom = 8.dp),
                                 shape = RoundedCornerShape(14.dp),
                                 color = c.errorContainer,
                                 contentColor = c.onErrorContainer
@@ -128,14 +137,19 @@ internal fun MiuixHomeScreen(
                         PullToRefresh(
                             isRefreshing = state.isLoading,
                             onRefresh = { onIntent(HomeIntent.Refresh) },
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize(),
+                            // 顶栏是覆盖层：让刷新头从顶栏下方展开，而不是藏在状态栏/顶栏后面。
+                            // 有错误横幅时 Column 已把它排在顶栏下方，此时不再重复偏移。
+                            contentPadding = PaddingValues(
+                                top = if (state.error != null) 0.dp else padding.calculateTopPadding()
+                            )
                         ) {
                             LazyVerticalGrid(
                                 columns = GridCells.Adaptive(minSize = cardMinWidth),
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(
                                     start = 4.dp,
-                                    top = 8.dp,
+                                    top = if (state.error != null) 8.dp else padding.calculateTopPadding() + 8.dp,
                                     end = 4.dp,
                                     bottom = bottomClearance + 8.dp
                                 ),

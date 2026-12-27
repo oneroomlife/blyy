@@ -1,0 +1,4 @@
+检查时间：2026-12-27 16:19:37
+设备：Android 15 / API 35（127.0.0.1:16480）
+命令：adb logcat -d -t 6000 | grep -E "FATAL EXCEPTION|Process: com.azurlane.blyy|ANR in com.azurlane.blyy"
+结果：0 条

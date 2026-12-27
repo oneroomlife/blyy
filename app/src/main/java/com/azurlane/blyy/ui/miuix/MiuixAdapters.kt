@@ -535,16 +535,11 @@ private fun MiuixContainerButton(
     contentPadding: PaddingValues?,
     content: @Composable RowScope.() -> Unit
 ) {
-    val c = MiuixTheme.colorScheme
     val colors = if (primary) {
         MiuixButtonDefaults.buttonColorsPrimary()
     } else {
-        MiuixButtonDefaults.buttonColors(
-            color = c.secondaryContainer,
-            contentColor = c.onSecondaryContainer,
-            disabledColor = c.disabledSecondary,
-            disabledContentColor = c.disabledOnSecondary
-        )
+        // 官方次级按钮默认色（secondaryVariant / onSecondaryVariant 及对应禁用色）。
+        MiuixButtonDefaults.buttonColors()
     }
     MiuixButton(
         onClick = onClick, modifier = modifier, enabled = enabled,
@@ -632,16 +627,12 @@ fun BlyyOutlinedButton(
             interactionSource = interactionSource, content = content
         )
     } else {
-        val c = MiuixTheme.colorScheme
         MiuixButton(
             onClick = onClick, modifier = modifier, enabled = enabled, cornerRadius = 16.dp,
             minWidth = 58.dp, minHeight = 48.dp,
-            colors = MiuixButtonDefaults.buttonColors(
-                color = c.surfaceContainer,
-                contentColor = c.onSurfaceContainer,
-                disabledColor = c.disabledSecondary,
-                disabledContentColor = c.disabledOnSecondary
-            ),
+            // Miuix 没有独立的 OutlinedButton；统一落到官方次级按钮色，
+            // 避免旧桥接用 disabledOnSecondary（#FCFCFC）导致禁用文字几乎不可见。
+            colors = MiuixButtonDefaults.buttonColors(),
             insideMargin = contentPadding ?: PaddingValues(horizontal = 18.dp, vertical = 10.dp),
             content = content
         )
@@ -878,8 +869,8 @@ fun BlyyFilterChip(
         MiuixSurface(
             onClick = onClick, enabled = enabled,
             modifier = modifier.heightIn(min = 48.dp),
-            shape = shapeM, color = if (enabled) bg else c.disabledSecondary,
-            contentColor = if (enabled) fg else c.disabledOnSecondary,
+            shape = shapeM, color = if (enabled) bg else c.disabledSecondaryVariant,
+            contentColor = if (enabled) fg else c.disabledOnSecondaryVariant,
             border = BorderStroke(1.dp, if (selected) c.primary else c.dividerLine)
         ) {
             Row(

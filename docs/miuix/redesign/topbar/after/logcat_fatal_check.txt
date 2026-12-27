@@ -1,0 +1,9 @@
+设备：127.0.0.1:16480（Android 15 / API 35，720×1280 @ 240dpi）
+应用：com.azurlane.blyy 3.2.0 debug
+
+命令：
+  adb -s 127.0.0.1:16480 logcat -d -t 4000 | grep -E "FATAL EXCEPTION|Process: com.azurlane.blyy|ANR in com.azurlane.blyy"
+
+结果：0 条匹配。
+
+覆盖的最终手工流程：浅色/深色/1.3×/2.0× 字体启动、船坞顶栏滚动隐藏与回场、搜索建议展开/点空白收起/选择建议、筛选面板、档案切换、菜单与设置滚动、首页下拉刷新。测试中临时添加的 U-2501 誓约已解除，字体、深浅色与旋转设置已还原。

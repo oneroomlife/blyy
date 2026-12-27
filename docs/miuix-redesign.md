@@ -237,3 +237,15 @@ adb -s 127.0.0.1:5559 logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime: Proce
 ```
 
 > 截图/矩阵/抽取脚本只在 `.work_tmp/` 或 `docs/miuix/redesign/`；默认不推送，不清理用户数据。
+
+## 12. 后续迭代：船坞顶栏玻璃与滑动动画（2026-12-27）
+
+在 rc06 首轮交付之后，船坞顶栏又经历了“渐进玻璃顶栏”改造：交接 WIP 曾把 Miuix 分支的 `translationY/alpha` 强制为 0/1，导致顶栏滚动隐藏动画丢失。本轮已恢复整条顶栏的上滑淡出与 200ms 回场，并按实测高度隐藏；同时接入官方 `GlassTopAppBar` 渐进模糊带、`GlassSegmentedTabRow`、玻璃搜索/筛选控件，补齐搜索焦点回传、建议遮罩与稳定栏高，修复 2.0× 字号标题裁切和首页下拉刷新头遮挡。
+
+本轮改动、截图/录屏证据与未验证边界见 [`docs/miuix/redesign/topbar/README.md`](miuix/redesign/topbar/README.md)。首轮交付记录（第 1–11 节）保留原样，不代称本轮已重跑全量 40 路由回归。
+
+## 13. 后续迭代：Miuix 组件玻璃常驻与颜色/结算弹窗修复（2026-12-27）
+
+在第 2 轮顶栏玻璃化之后，又按反馈修复了三处细节：① 船坞顶部的分段标签、搜索与筛选改为始终玻璃，不再在静止时退回实底；② 看图识舰娘的次级按钮、输入框及共享 Miuix 次级控件回归官方颜色语义（`secondaryVariant / onSecondaryVariant` 及其禁用色，替代低对比的 `secondaryContainer / onSecondaryContainer`）；③ 移除共享表单弹窗 140dp 的内容高度上限，并新增紧凑的 Miuix 游戏结算布局，修复横屏下总分/统计/平均分被裁切。
+
+本轮改动、前后对比、实机验证、截图与未覆盖边界见 [`docs/miuix/redesign/round3/README.md`](miuix/redesign/round3/README.md)。第 2 轮顶栏记录保留在 [`docs/miuix/redesign/topbar/README.md`](miuix/redesign/topbar/README.md)，其中顶部实底行为与顶部截图已由第 3 轮更新覆盖。
