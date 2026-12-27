@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
+import kotlin.io.path.createTempDirectory
 
 /**
  * 资源包动作转换回归测试（AnimationClip → motion3.json）。
@@ -71,7 +72,7 @@ class AnimationClipMotionTest {
 
         val bundle = UnityFsBundle.open(file)
         val imageFile = File.createTempFile("chaijun-motion", ".img")
-        val outDir = createTempDir("motions")
+        val outDir = createTempDirectory("motions").toFile()
         try {
             bundle.decompressTo(imageFile)
             BundleImage(imageFile, bundle.nodes).use { image ->
