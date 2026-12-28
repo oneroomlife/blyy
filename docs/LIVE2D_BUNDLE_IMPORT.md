@@ -146,8 +146,9 @@ WebView + pixi-live2d-display（既有查看器，无需改动）
 | ASTC 4×4 / ETC2 RGB8 / ETC2 RGBA8 贴图 | 支持（GPU 解码） |
 | RGBA32 未压缩贴图 | 支持 |
 | LZMA / LZHAM 压缩资源包 | 不支持（会明确报错） |
-| 动作（AnimationClip → `motion3.json`） | **支持**：解析 streamed/dense/constant 三类曲线，按语义归到 15 组（见 §7） |
-| 眨眼/口型分组 | **支持**：从参数 GameObject 名识别 `ParamEyeLOpen/ParamEyeROpen/ParamMouthOpenY`，取不到就不写该组 |
+| 动作（AnimationClip → `motion3.json`） | **支持**：streamed 曲线按 Unity 三次多项式还原 Bezier（阶梯切换写 Stepped），支持 `PartOpacity` 部件透明度曲线（换嘴型/换手臂等开关），按语义归组 |
+| 眨眼/口型分组 | **支持**：从参数 GameObject 名识别，兼容 `ParamEyeLOpen/ParamMouthOpenY` 与旧版大写命名 `PARAM_EYE_L_OPEN/PARAM_MOUTH_OPEN_Y`，取不到就不写该组 |
+| 部位触摸区 `HitAreas` | **支持**：从 moc3 内置的 `TouchHead/TouchBody/TouchSpecial` drawable 合成进 model3.json（资源包本身不带配置） |
 | LZMA / LZHAM 压缩资源包 | 不支持（会明确报错） |
 
 ### 4.1 曾经的「渲染成一堆错位色块」根因（已修复）
@@ -185,18 +186,31 @@ muscle 姿态）。动画根节点没有 Avatar，曲线直接打在 `CubismPara
      `StreamedCurveKey.CalculateNextInSlope` 回溯前帧计算（Stepped 曲线记 `+Inf`）；
    - `m_ConstantClip.data`：整段恒定的曲线（碧蓝里占多数，如 `ParamBodyAngleX = 0`）；
    - `m_DenseClip.m_SampleArray`：逐帧采样兜底（极少出现）。
-2. **曲线 → 参数名**：`m_ClipBindingConstant.genericBindings[i].path` 是
-   **`Animator.StringToHash(完整 GameObject 路径)`**，即**区分大小写**的标准 CRC-32
-   （实测 `CRC32("Value") = 3702945584` = 所有绑定的 `attribute`）。用
-   `GameObject(1)` + `Transform(4)` 还原层级 → 每层后缀都建一次索引 → 命中后取路径末段
+2. **曲线 → 参数名 / 部件名**：`m_ClipBindingConstant.genericBindings[i].path` 是
+   **`Animator.StringToHash(完整 GameObject 路径)`**，即**区分大小写**的标准 CRC-32；
+   `attribute` 区分目标类型：`CRC32("Value") = 3702945584` → 参数曲线
+   （`Parameters` 子树，`Target: Parameter`），`CRC32("Opacity") = 2353026298` → 部件透明度
+   曲线（`Parts` 子树，`Target: PartOpacity`，如 `PartArmL1/2`、`Mouth1/2` 的 0/1 切换）。
+   用 `GameObject(1)` + `Transform(4)` 还原层级 → 每层后缀都建一次索引 → 命中后取路径末段
    （`…/Parameters/ParamAngleX` → `ParamAngleX`，正是 moc3 的参数 id）。
+3. **三次曲线还原**：streamed 关键帧携带 Unity 原生三次多项式系数
+   `(c0, c1, outSlope, value)`，关键帧间距可达数帧到数百毫秒，直接线性化会丢掉缓动/过冲
+   （实测各皮肤中点偏差峰值 1.6~10 个参数单位）。`Motion3Builder.addSplineCurve` 用端点值
+   与两端切线转成三次 Bezier 段精确复现原多项式（逐点误差 < 0.01），多项式恒定而下一帧
+   值不同（阶梯开关）时写 Stepped 段；待机首尾闭合同样用 Hermite 三次段收敛回首帧值。
+   注：流式片段首帧为时间 `-FLT_MAX` 的初始值帧（归一化到 0），尾部 `Infinity` 为哨兵帧。
 3. **曲线分组**：片段名本身就是碧蓝的动作名，直接沿用语义分组
    （`touch_idle*`/`idle*` → `idle`；`touch_head` / `touch_body` / `touch_special` /
-   `touch_drag*` / `main_1..3` / `login` / `home` / `mail` / `mission` / `mission_complete` /
-   `complete` / `effect` / `wedding`）。这样查看器的点击互动、陪伴模式与语音场景表
-   （摸头/普通触摸/特殊触摸/登录/誓约…）无需任何改动即可生效。
-4. **`Groups`**：从参数命名识别眨眼/口型；碧蓝把部分参数泛化成 `ParamNN`，识别不到就不写
+   `touch_drag*` / `main_1..3`（其余 `main_N` 归 `main`）/ `login` / `home` / `mail` /
+   `mission` / `mission_complete` / `complete` / `effect` / `wedding`）。这样查看器的点击互动、
+   陪伴模式与语音场景表（摸头/普通触摸/特殊触摸/登录/誓约…）无需任何改动即可生效。
+4. **`Groups`**：从参数命名识别眨眼/口型，归一化后兼容 `ParamEyeLOpen` 与
+   `PARAM_EYE_L_OPEN` 等新旧两种命名；碧蓝把部分参数泛化成 `ParamNN`，识别不到就不写
    该组（宁可不眨眼，也不要猜错参数把五官压扁）。
+5. **`HitAreas`**：资源包没有 model3.json，不携带触摸区配置；moc3 内自带游戏用于判定的
+   `TouchHead/TouchBody/TouchSpecial` drawable（以及 `TouchIdle*`/`TouchDrag*` 等交互辅助
+   网格，后者不能当触摸区）。提取器只把前三个合成进 `HitAreas`，查看器据此完成头部/身体/
+   特殊部位的点击判定与动作映射；旧产物缺失 `HitAreas` 时查看器也会从 drawable 名兜底识别。
 
 ### 5.1 与 Cubism 解析器对齐的两个硬性约束（都踩过）
 

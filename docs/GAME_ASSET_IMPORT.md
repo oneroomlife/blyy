@@ -1263,9 +1263,13 @@ alpha（0.38）才会先乘进颜色。本工程对直通图集调用 `setPremul
     显示控制条「互动点」开关，不适用的皮肤不占用控制条位置；
   - `window.__viewer.setHitHints(enabled)` 接收宿主开关，关闭后隐藏浮层且点击回到随机互动。
 - `PlayerSettingsDataStore.live2dHitHintsEnabled` 默认开启并持久化；`Live2dViewerScreen`
-  在阶段变为 READY / WebView 重建后重推开关，避免先于页面就绪丢失。游戏资源直读产物
-  当前未生成 HitAreas（如 `AlLive2dExtractor.buildModel3` 未写该字段），这类模型不显示
-  提示点与开关；手动导入且带 HitAreas 的官方模型可正常使用。
+  在阶段变为 READY / WebView 重建后重推开关，避免先于页面就绪丢失。
+- 2026-12-27 更新（提取管线 v5）：`AlLive2dExtractor.buildModel3` 会从 moc3 内置的
+  `TouchHead/TouchBody/TouchSpecial` drawable 合成 `HitAreas`（不包含 `TouchIdle*`/
+  `TouchDrag*` 交互辅助网格），游戏直读产物恢复部位互动点与部位动作映射；旧产物
+  （v4 及以前）未生成 HitAreas 时，`viewer.js` 会从 `getDrawableIDs()` 中兜底识别同样
+  的三个 drawable，无需重新导入也能点按头部/身体/特殊区域。点按判定与「互动点」显示
+  开关已解耦：关闭提示点只隐藏浮标，不改变部位判定。
 
 ### 21.4 自动化
 
@@ -1394,3 +1398,56 @@ alpha（0.38）才会先乘进颜色。本工程对直通图集调用 `setPremul
   （9 个跳过均为本机不存在的历史外部夹具）。
 - `:app:assembleDebug` 成功产出 `app-debug.apk`。本轮验证期间无在线模拟器，因此
   未做最终真机截图复测；已有前轮同机 4.3.23 查看器截图作为渲染链路参考。
+
+## 24. 动态皮肤「显示区域缩成中央小窗 / 位置漂移」与图片缩放越界（2026-12-28）
+
+### 24.1 现象
+
+- 从游戏资源导入打开动态皮肤（`spinepainting`，Spine 4.3.23，如 `zhaohe_4` /
+  `zhaohe_4_hx` / `kongxiang` / `shengnvzhende_4`）时，整幅场景只占屏幕中央一小块
+  （横向约 460×268 @1280×720），四周大片模糊背景；同一皮肤的两套换装骨骼尺寸/上下
+  位置还不一致（旧实现两份取景中心不同）。
+- 静态立绘查看器：放大后图片可拖出显示区域并盖住顶栏（`ZoomableImage` 的平移边界用错
+  尺寸且未裁切）。
+
+### 24.2 根因
+
+1. **取景把同层所有采样帧做了并集**：`Spine4FramingSampler.representative()` 把传入的
+   全部帧取并集（原本只想合并多图层），而 `Spine4SdView` 把每层 12 帧采样都塞进同一个
+   列表。动态皮肤 idle 的原始 `Skeleton.getBounds()` 被离体贴图/特效/大幅位移撑到画布
+   2~12 倍（实测 `zhaohe_4` 中位帧面积 14.8M > 画布 7.6M、`kongxiang` 37.8M、`shengnvzhende_4`
+   120.4M vs 画布 9.9M），并集再被 1.35×画布上限裁切后仍远大于可见内容。
+2. **动态皮肤没有走画布取景**：`Spine4FramingRule` 已规定「4.x 动态皮肤用作者画布」
+   （画布是 Spine 编辑器里定死的取景框，也是游戏内构图），但 `Spine4SdView` 只在无采样
+   时才回退画布；即使开启 alpha 内容探针，宽幅特效仍把框撑到 1.35×画布上限，且内容中心
+   相对画布中心偏移（实测 `zhaohe_4` 画面右移约 180px）。
+3. `ZoomableImage` 把 `imageSize` 记成容器尺寸（`AsyncImage` 是 `fillMaxSize`，
+   `onSizeChanged` 上报的是容器而非图片真实像素），Fit 留白被算成可平移区域；容器也没有
+   `clipToBounds()`。
+
+### 24.3 修复
+
+- `Spine4FramingSampler`：`representative()` 恢复「面积中位数那一帧 + 6% 余量 + 画布
+  1.35× 上限」；新增 `unionLayers()` 只合并各层代表框，不再合并同层所有帧。
+- `Spine4SdView`：动态皮肤直接用**各层作者画布并集**（`data.x/y/width/height`）作为取景，
+  不再采样动画包围盒，也不再为动态皮肤扫描整页图集 alpha（加载阶段从 ~1.5s 回到 ~0.16s）；
+  画布缺失时才退回逐层中位数帧。SD 小人保持可见内容 80% 分位帧（逐层后合并）。
+- `SpineSdView`（3.8 多图层）：同样改为各层画布并集，画布缺失时退回逐层中位数帧。
+- `ZoomableImage`：用解码后的 intrinsic 尺寸按 `ContentScale.Fit` 计算图片实际显示尺寸与
+  平移边界，并 `clipToBounds()` 裁在自己的显示区域内。
+- 测试：`Spine4FramingSamplerTest` 新增「无画布约束时也只取中位数帧」「图层并集只合并
+  代表框」；`Spine4FramingRuleTest` 保持画布优先口径。
+
+### 24.4 真机/模拟器验证（1280×720 横屏，真实动态皮肤资源）
+
+用真实骨骼 + 真实图集贴图（从游戏包还原）在模拟器复测；画面内容包围盒由像素梯度检测
+（排除顶栏，内容区水平中心 640）：
+
+| 资源 | 修复前（横屏 1280×720） | 修复后 |
+| --- | --- | --- |
+| `zhaohe_4_hx` / `zhaohe_4` | 460×268，中心 (631,510)，下沉且小 | 824×478，中心 (641,451)，与内容区中心对齐 |
+| `kongxiang` | 320×308，中心 (561,490)，偏左下 | 572×492，中心 (647,446)，占满高度 |
+| `shengnvzhende_4` | 466×254，中心 (682,425)，缩成中央小窗 | 1008×492，中心 (639,446)，铺满宽度 |
+
+日志：`取景结果：zhaohe_4 bounds=3608x2114 center=(117,980) source=canvas`；
+`kongxiang bounds=6181x6045 source=canvas`；`shengnvzhende_4 bounds=4215x2342 source=canvas`。
