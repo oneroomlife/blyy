@@ -62,8 +62,11 @@ class AlLive2dExtractor @Inject constructor(
     /**
      * 4 = 纹理解码统一返回非预乘（直通）位图，透明边缘不再经过默认预乘存储损失颜色；
      *     旧 Live2D 产物重新导入可刷新贴图 PNG（管线版本随之升级标记「有更新」）。
+     * 5 = 合成 model3.json 写入内置触摸区 HitAreas（TouchHead/TouchBody/TouchSpecial）；
+     *     眨眼/口型分组兼容旧参数名（PARAM_EYE_L_OPEN / PARAM_MOUTH_OPEN_Y）；
+     *     动作曲线按 Unity 三次多项式还原 Bezier（并支持 PartOpacity 部件透明度曲线）。
      */
-    const val EXTRACTOR_VERSION = 4
+    const val EXTRACTOR_VERSION = 5
 
         private const val MOC3_HEADER_PROBE = 512
         private const val COPY_CHUNK = 1 shl 20
@@ -226,7 +229,8 @@ class AlLive2dExtractor @Inject constructor(
                     physicsName = physicsFile?.name,
                     motionGroups = motions.groups,
                     eyeBlinkIds = rig?.eyeBlinkIds().orEmpty(),
-                    lipSyncIds = rig?.lipSyncIds().orEmpty()
+                    lipSyncIds = rig?.lipSyncIds().orEmpty(),
+                    hitAreas = rig?.hitAreaIds().orEmpty()
                 )
                 File(outputDir, model3Name).writeText(model3.toString())
 
@@ -360,7 +364,9 @@ class AlLive2dExtractor @Inject constructor(
         physicsName: String?,
         motionGroups: Map<String, List<String>>,
         eyeBlinkIds: List<String>,
-        lipSyncIds: List<String>
+        lipSyncIds: List<String>,
+        /** 皮肤内置触摸区：drawableId → 语义名（Head/Body/Special） */
+        hitAreas: List<Pair<String, String>>
     ): JsonObject = buildJsonObject {
         put("Version", 3)
         put("Name", id)
@@ -382,9 +388,21 @@ class AlLive2dExtractor @Inject constructor(
                 })
             }
         })
-        // 眨眼/口型分组来自资源包里的参数命名（`ParamEyeLOpen` / `ParamMouthOpenY`）；
-        // 碧蓝把部分参数泛化成 ParamNN，取不到标准名时不写该组——宁可不眨眼，
-        // 也不要猜错参数导致五官被压扁
+        // 皮肤内置触摸区（moc3 里的 TouchHead/TouchBody/TouchSpecial 网格）：
+        // Cubism 运行时的 HitAreas 读的是 model3.json 而不是 moc3，资源包不携带配置，
+        // 必须在这里合成，否则查看器拿不到部位互动点与部位动作映射
+        if (hitAreas.isNotEmpty()) {
+            put("HitAreas", buildJsonArray {
+                hitAreas.forEach { (areaId, areaName) ->
+                    add(buildJsonObject {
+                        put("Id", areaId)
+                        put("Name", areaName)
+                    })
+                }
+            })
+        }
+        // 眨眼/口型分组来自资源包里的参数命名（`ParamEyeLOpen` / `PARAM_EYE_L_OPEN` 等）；
+        // 取不到标准名时不写该组——宁可不眨眼，也不要猜错参数导致五官被压扁
         if (eyeBlinkIds.isNotEmpty() || lipSyncIds.isNotEmpty()) {
             put("Groups", buildJsonArray {
                 if (eyeBlinkIds.isNotEmpty()) {
@@ -442,42 +460,18 @@ class AlLive2dExtractor @Inject constructor(
             // 待机组做首尾闭合：运行时会把待机动作原地无限循环（见 viewer.js 的
             // setIsLoop 接线），而碧蓝的 idle 剪辑首尾并不闭合（特效/开关参数常从 0
             // 跳到满量程）→ 不闭合就会每圈闪一下
-            val builder = Motion3Builder(
-                duration = clip.duration,
-                fps = clip.fps,
-                loop = clip.loop,
+            val json = Live2dMotionEncoder.encode(
+                clip = clip,
+                rig = rig,
                 loopSeamless = group == Live2dMotionGroups.IDLE
             )
-            var curveCount = 0
-            for (ci in clip.bindings.indices) {
-                val paramId = rig.paramOf(clip.bindings[ci]) ?: continue
-                if (ci < clip.streamedCurveCount) {
-                    val points = AnimationClipDecoder.track(clip, ci)
-                    if (points.size < 2) {
-                        // 单帧曲线：Cubism 的曲线至少要一段才能被采样，按常量处理
-                        val value = points.firstOrNull()?.second
-                        if (value != null && builder.addConstantCurve(paramId, value)) curveCount++
-                        continue
-                    }
-                    val times = FloatArray(points.size)
-                    val values = FloatArray(points.size)
-                    for (i in points.indices) {
-                        times[i] = points[i].first
-                        values[i] = points[i].second
-                    }
-                    if (builder.addCurve(paramId, times, values)) curveCount++
-                } else {
-                    val value = AnimationClipDecoder.constantOf(clip, ci) ?: continue
-                    if (builder.addConstantCurve(paramId, value)) curveCount++
-                }
-            }
-            if (curveCount == 0) {
+            if (json == null) {
                 Log.w(TAG, "动作片段无可用曲线: ${clip.name}")
                 continue
             }
             val fileName = sanitizeFileName(clip.name)
             val target = File(motionDir, "$fileName.motion3.json")
-            runCatching { builder.writeTo(target) }
+            runCatching { target.writeText(json) }
                 .onFailure {
                     Log.w(TAG, "写出动作失败: ${clip.name}", it)
                     target.delete()

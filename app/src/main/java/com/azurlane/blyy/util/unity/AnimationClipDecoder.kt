@@ -220,6 +220,25 @@ internal object AnimationClipDecoder {
         return out
     }
 
+    /**
+     * 曲线下标 → 带三次多项式系数的关键帧序列（精确还原曲线用）。
+     *
+     * 哨兵处理：
+     *  - Unity 流式片段首帧是时间 `-FLT_MAX` 的「初始值帧」（各曲线默认值），
+     *    归一化到 t=0；随后真实的 t=0 帧若存在会按同时间去重覆盖它；
+     *  - 尾部 `Infinity` 哨兵帧（keyCount=0）直接丢弃。
+     */
+    fun trackKeys(clip: Clip, curveIndex: Int): List<MotionCurveKey> {
+        val out = ArrayList<MotionCurveKey>(64)
+        for (frame in clip.frames) {
+            val key = frame.keys[curveIndex] ?: continue
+            if (!frame.time.isFinite()) continue
+            val time = if (frame.time < -1e6f) 0f else frame.time
+            out += MotionCurveKey(time, key.value, key.c0, key.c1, key.outSlope)
+        }
+        return out
+    }
+
     /** 曲线下标 → 常量值（streamed 之后的曲线落在 constant 片段里） */
     fun constantOf(clip: Clip, curveIndex: Int): Float? {
         val idx = curveIndex - clip.streamedCurveCount

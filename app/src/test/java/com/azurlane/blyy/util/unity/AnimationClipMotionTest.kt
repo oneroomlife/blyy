@@ -90,34 +90,19 @@ class AnimationClipMotionTest {
                 val groups = mutableMapOf<String, Int>()
                 for (def in clips) {
                     val clip = AnimationClipDecoder.decode(sf.readValues(def)) ?: continue
-                    val builder = Motion3Builder(clip.duration, clip.fps, clip.loop)
-                    var curves = 0
-                    for (ci in clip.bindings.indices) {
-                        val id = rig.paramOf(clip.bindings[ci]) ?: continue
-                        if (ci < clip.streamedCurveCount) {
-                            val points = AnimationClipDecoder.track(clip, ci)
-                            if (points.size < 2) {
-                                val v = points.firstOrNull()?.second
-                                if (v != null && builder.addConstantCurve(id, v)) curves++
-                                continue
-                            }
-                            val times = FloatArray(points.size) { points[it].first }
-                            val values = FloatArray(points.size) { points[it].second }
-                            if (builder.addCurve(id, times, values)) curves++
-                        } else {
-                            val v = AnimationClipDecoder.constantOf(clip, ci) ?: continue
-                            if (builder.addConstantCurve(id, v)) curves++
-                        }
-                    }
-                    if (curves == 0) {
+                    val group = Live2dMotionGroups.of(clip.name)
+                    val json = Live2dMotionEncoder.encode(
+                        clip = clip,
+                        rig = rig,
+                        loopSeamless = group == Live2dMotionGroups.IDLE
+                    )
+                    if (json == null) {
                         noCurve++
                         continue
                     }
-                    val json = builder.build() ?: continue
-                    val group = Live2dMotionGroups.of(clip.name)
                     groups[group] = (groups[group] ?: 0) + 1
                     if (clip.name == "touch_head") {
-                        bodyAngleCurves = countCurvesWithId(json, "ParamBodyAngleX")
+                        bodyAngleCurves = countCurvesWithTarget(json, "ParamBodyAngleX", "Parameter")
                     }
                     File(outDir, "${clip.name}.motion3.json").writeText(json)
                     converted++
@@ -143,10 +128,14 @@ class AnimationClipMotionTest {
                     var points = 0
                     for (curveEl in curves) {
                         val curve = curveEl.jsonObject
-                        assertEquals("动作目标必须是 Parameter: ${f.name}", "Parameter", curve["Target"]!!.jsonPrimitive.content)
+                        val target = curve["Target"]!!.jsonPrimitive.content
+                        assertTrue(
+                            "动作目标必须是 Parameter 或 PartOpacity: ${f.name} -> $target",
+                            target == "Parameter" || target == "PartOpacity"
+                        )
                         val segs = curve["Segments"]!!.jsonArray.map { it.jsonPrimitive.content.toFloat() }
                         assertTrue("曲线段过短: ${f.name}", segs.size >= 5)
-                        assertEquals("曲线首段类型必须是 Linear: ${f.name}", 0f, segs[0])
+                        assertEquals("曲线起点时间必须是 0: ${f.name}", 0f, segs[0])
                         // 与 Cubism 解析器一致：首点 + 每段
                         var cursor = 2
                         var segCount = 0
@@ -205,10 +194,11 @@ class AnimationClipMotionTest {
         return out
     }
 
-    private fun countCurvesWithId(json: String, id: String): Int {
+    private fun countCurvesWithTarget(json: String, id: String, target: String): Int {
         val root = Json.parseToJsonElement(json).jsonObject
         return root["Curves"]!!.jsonArray.count {
-            it.jsonObject["Id"]?.jsonPrimitive?.content == id
+            it.jsonObject["Id"]?.jsonPrimitive?.content == id &&
+                it.jsonObject["Target"]?.jsonPrimitive?.content == target
         }
     }
 }
