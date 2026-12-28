@@ -65,7 +65,7 @@ private class LayerRuntime(
     val state: AnimationState,
     /** 该层的待机动画名（可能与其他层不同） */
     val idle: String?,
-    /** SD 小人专用：图集 region 不透明范围（动态皮肤多图层不加载，节省一次整页 PNG 扫描） */
+    /** SD 小人专用：图集 region 不透明范围（取景可见内容度量与逐部件触摸命中共用） */
     val regionAlpha: Map<String, RegionAlpha> = emptyMap()
 ) {
     fun dispose() {
@@ -84,6 +84,7 @@ private class LayerRuntime(
  * 与 3.8 实现（[SpineSdView]）对齐的部分：
  * - 加载、循环待机动画、点击播动作、拖动平移 / 双指缩放 / 双击复位；
  * - SD 小人按「可见内容」取景（[Spine4ContentProbe] + [FrameBoxSelector]），悬浮窗逐部件命中；
+ *   动态皮肤用**作者画布**取景（多图层取各层画布并集，与游戏内构图一致，不受动画特效干扰）；
  * - 与 3.8 共用 [SpineAtlasLoader]（RGBA 分区外扩消除透明接缝 + pma 声明）；
  * - vsync 按需出帧、生命周期停启、原子替换资源。
  */
@@ -427,7 +428,9 @@ private class Spine4GlView(context: Context) : GLSurfaceView(context), GLSurface
             var actionSource: LayerRuntime? = null
             lastLayerFailure = null
             for (candidate in order) {
-                val runtime = loadLayer(candidate.dirPath, candidate.assetName, isSdCharacter) ?: continue
+                // 只有 SD 小人做可见内容度量（regionAlpha）；动态皮肤用作者画布取景，
+                // 无需扫描整页图集 alpha（省掉一次 1~2 秒的加载开销）
+                val runtime = loadLayer(candidate.dirPath, candidate.assetName, loadContentMetrics = isSdCharacter) ?: continue
                 newLayers += runtime
                 if (primaryData == null ||
                     (candidate.assetName.equals(assetName, ignoreCase = true) &&
@@ -454,34 +457,46 @@ private class Spine4GlView(context: Context) : GLSurfaceView(context), GLSurface
             val newActions = SpineAnimationPolicy.pickActions(names, durations, newIdle)
             val newDrags = SpineAnimationPolicy.pickDrags(names, durations)
 
-            // ③ 取景：叠加所有图层的包围盒（画布兜底 + 待机多帧中位数）
-            //
-            // 为什么必须合并各层：人物层 `T` 只是画面的一部分，背景层 `B` 更大；
-            // 只按某一层取景会让其他层被裁掉或缩得很小。
+            // ③ 取景：
+            // - 动态皮肤：用**作者画布**（Spine 编辑器里定死的取景框，与游戏一致），
+            //   多图层时取各层画布的并集。不能拿动画包围盒/可见内容取景：
+            //   idle 的 Skeleton.getBounds 会被离体贴图/特效/大幅位移撑大（实测 zhaohe_4
+            //   中位帧面积 14.8M > 画布 7.6M，shengnvzhende_4 120M vs 画布 9.9M）；即便用
+            //   alpha 内容探针，宽幅特效也会把框撑到 1.35×画布并让中心偏移（实测画面
+            //   右移 180px、缩成中央小窗）。
+            // - SD 小人：逐层用可见内容 80% 分位帧（避免透明占位/离体武器把小人压小），
+            //   再合并各层；与 3.8 口径一致。
             val canvasW = newLayers.maxOf { it.data.width }
             val canvasH = newLayers.maxOf { it.data.height }
-            val useCharacterFraming = isSdCharacter && newLayers.size == 1
-            val frames = ArrayList<Spine4FramingSampler.Box>()
+            val layerBoxes = ArrayList<Spine4FramingSampler.Box>(newLayers.size)
             for (layer in newLayers) {
-                val layerFrames = sampleBoundsAlong(layer, useCharacterFraming)
-                if (layerFrames.isNotEmpty()) {
-                    frames += layerFrames
+                if (isSdCharacter) {
+                    val layerFrames = sampleBoundsAlong(layer, useContentProbe = true)
+                    val box = if (layerFrames.isNotEmpty()) {
+                        Spine4FramingSampler.representativeForCharacter(
+                            layerFrames, layer.data.width, layer.data.height
+                        )
+                    } else {
+                        Spine4FramingSampler.Box(
+                            layer.data.x, layer.data.y, layer.data.width, layer.data.height
+                        ).takeIf { it.isValid }
+                    }
+                    if (box != null) layerBoxes += box
                 } else {
-                    // 该层没有动画：用它的画布当一帧
-                    frames += Spine4FramingSampler.Box(
-                        left = layer.data.x,
-                        bottom = layer.data.y,
-                        width = layer.data.width,
-                        height = layer.data.height
-                    )
+                    val d = layer.data
+                    if (d.width > 1f && d.height > 1f) {
+                        layerBoxes += Spine4FramingSampler.Box(d.x, d.y, d.width, d.height)
+                    } else {
+                        // 极少数程序化导出的骨骼没有画布：退回该层待机中位数帧
+                        val layerFrames = sampleBoundsAlong(layer, useContentProbe = false)
+                        val box = if (layerFrames.isNotEmpty()) {
+                            Spine4FramingSampler.representative(layerFrames, 0f, 0f)
+                        } else null
+                        if (box != null) layerBoxes += box
+                    }
                 }
             }
-            val representative = if (useCharacterFraming) {
-                // SD 小人：80% 分位面积帧（避开走位/特效极值），与 3.8 口径一致
-                Spine4FramingSampler.representativeForCharacter(frames, canvasW, canvasH)
-            } else {
-                Spine4FramingSampler.representative(frames, canvasW, canvasH)
-            }
+            val representative = Spine4FramingSampler.unionLayers(layerBoxes)
             if (representative != null) {
                 boundsSize.set(representative.width, representative.height)
                 contentCenterX = representative.centerX
@@ -492,6 +507,15 @@ private class Spine4GlView(context: Context) : GLSurfaceView(context), GLSurface
                 contentCenterX = data.x + framing.width / 2f
                 contentCenterY = data.y + framing.height / 2f
             }
+            Log.i(
+                TAG4,
+                "取景结果：$assetName layers=${newLayers.size} " +
+                    "bounds=${boundsSize.x.toInt()}x${boundsSize.y.toInt()} " +
+                    "center=(${contentCenterX.toInt()},${contentCenterY.toInt()}) " +
+                    "canvas=${canvasW.toInt()}x${canvasH.toInt()} " +
+                    "source=${if (isSdCharacter) "content" else "canvas"} " +
+                    "boxes=${layerBoxes.joinToString { "${it.width.toInt()}x${it.height.toInt()}" }}"
+            )
 
             val newBatch = PolygonSpriteBatch()
             val newCamera = OrthographicCamera()
@@ -538,7 +562,7 @@ private class Spine4GlView(context: Context) : GLSurfaceView(context), GLSurface
         }
     }
 
-    /** 是否 SD 小人资源（只有 SD 才做逐部件内容度量；动态皮肤用图层并集取景） */
+    /** 是否 SD 小人资源（SD 用可见内容分位帧取景；动态皮肤用作者画布取景） */
     private fun isCharacterResourceDir(dirPath: String): Boolean {
         val p = dirPath.replace('\\', '/').lowercase()
         return p.contains("/game_assets/char/") || p.contains("/blhx_sd/")

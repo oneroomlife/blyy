@@ -51,6 +51,16 @@ class Spine4FramingSamplerTest {
     }
 
     @Test
+    fun `无画布约束时也只取中位数帧而非所有帧并集`() {
+        val rep = Spine4FramingSampler.representative(standFrames)!!
+        // 排序后中位数帧是 454×368；加 6% 余量 = 508.48 × 412.16
+        assertEquals(508.48f, rep.width, 1f)
+        assertEquals(412.16f, rep.height, 1f)
+        // 中心取中位数帧中心，而不是被走位帧拉到右侧的并集中心
+        assertTrue("左边 ${rep.left} 应接近中位数帧左边 -235", rep.left in -265f..-245f)
+    }
+
+    @Test
     fun `中位数帧加了余量`() {
         val frames = listOf(box(0f, 0f, 100f, 100f), box(0f, 0f, 100f, 100f))
         val rep = Spine4FramingSampler.representative(frames)!!
@@ -122,7 +132,7 @@ class Spine4FramingSamplerTest {
 
     @Test
     fun `多图层取景框包住背景层`() {
-        val rep = Spine4FramingSampler.representative(yixianLayers, 819f, 707f)!!
+        val rep = Spine4FramingSampler.unionLayers(yixianLayers)!!
         // 背景层左边界 -350、右边界 367；取景框必须覆盖它
         assertTrue("左边 ${rep.left} 应 <= -350", rep.left <= -350f)
         assertTrue(
@@ -131,6 +141,19 @@ class Spine4FramingSamplerTest {
         )
         // 下边界 76（中景最低）
         assertTrue("下边 ${rep.bottom} 应 <= 76", rep.bottom <= 76f)
+    }
+
+    @Test
+    fun `图层并集只合并各层代表框且空输入返回 null`() {
+        assertNull(Spine4FramingSampler.unionLayers(emptyList()))
+        assertNull(Spine4FramingSampler.unionLayers(listOf(box(0f, 0f, 0f, 0f))))
+        val a = box(-100f, 0f, 100f, 100f)
+        val b = box(50f, 20f, 100f, 100f)
+        val rep = Spine4FramingSampler.unionLayers(listOf(a, b))!!
+        assertEquals(-100f, rep.left, 0.01f)
+        assertEquals(0f, rep.bottom, 0.01f)
+        assertEquals(250f, rep.width, 0.01f)
+        assertEquals(120f, rep.height, 0.01f)
     }
 
     @Test

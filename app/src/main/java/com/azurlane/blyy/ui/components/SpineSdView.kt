@@ -1126,21 +1126,25 @@ private class SpineRenderer(
             }
             if (built.isEmpty()) throw IllegalStateException("没有任何可用图层：$currentAssetName")
 
-            // 取景：把每层待机动画采样出来的世界包围盒并起来（B/T 共享同一坐标系）
-            val frames = ArrayList<Spine4FramingSampler.Box>()
+            // 取景：动态皮肤用**作者画布**（多图层取各层画布并集，与游戏内构图一致）。
+            // 不能再把所有图层的待机采样帧并在一起——那会把走位/特效极值帧全部包进
+            // 取景框，模型被压成中央一小块且中心随动画漂移。
+            val layerBoxes = ArrayList<Spine4FramingSampler.Box>(built.size)
             for (layer in built) {
-                val layerFrames = sampleLayerBounds38(layer)
-                if (layerFrames.isNotEmpty()) {
-                    frames += layerFrames
+                val d = layer.data
+                if (d.width > 1f && d.height > 1f) {
+                    layerBoxes += Spine4FramingSampler.Box(d.x, d.y, d.width, d.height)
                 } else {
-                    frames += Spine4FramingSampler.Box(
-                        layer.data.x, layer.data.y, layer.data.width, layer.data.height
-                    )
+                    val layerFrames = sampleLayerBounds38(layer)
+                    val box = if (layerFrames.isNotEmpty()) {
+                        Spine4FramingSampler.representative(layerFrames, 0f, 0f)
+                    } else null
+                    if (box != null) layerBoxes += box
                 }
             }
             val canvasW = built.maxOf { it.data.width }
             val canvasH = built.maxOf { it.data.height }
-            val rep = Spine4FramingSampler.representative(frames, canvasW, canvasH)
+            val rep = Spine4FramingSampler.unionLayers(layerBoxes)
             val boundsW: Float
             val boundsH: Float
             val offsetX: Float

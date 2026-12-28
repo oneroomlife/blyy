@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.graphicsLayer
@@ -139,11 +140,19 @@ fun ZoomableImage(
             return Offset(targetOffsetX, targetOffsetY)
         }
         
-        val scaledWidth = imageSize.width * currentScale
-        val scaledHeight = imageSize.height * currentScale
-        
         val containerWidth = containerSize.width.toFloat()
         val containerHeight = containerSize.height.toFloat()
+        // imageSize 记录的是图片解码后的真实像素尺寸（此前误记成容器尺寸，导致
+        // ContentScale.Fit 下留白被算成可移动区域：双指放大后能拖出大片空白/覆盖顶栏）。
+        // 先按 Fit 算出图片在容器内的实际显示尺寸，再乘缩放倍数定平移边界。
+        val fitScale = minOf(
+            containerWidth / imageSize.width.toFloat(),
+            containerHeight / imageSize.height.toFloat()
+        )
+        val displayWidth = imageSize.width * fitScale
+        val displayHeight = imageSize.height * fitScale
+        val scaledWidth = displayWidth * currentScale
+        val scaledHeight = displayHeight * currentScale
         
         val maxOffsetX = maxOf(0f, (scaledWidth - containerWidth) / 2f)
         val maxOffsetY = maxOf(0f, (scaledHeight - containerHeight) / 2f)
@@ -171,6 +180,8 @@ fun ZoomableImage(
     Box(
         modifier = modifier
             .fillMaxSize()
+            // 放大/平移后的图片必须裁在自己的显示区域内，不能溢出盖住顶栏或相邻区域
+            .clipToBounds()
             .onSizeChanged { containerSize = it }
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -257,23 +268,33 @@ fun ZoomableImage(
                 AsyncImage(
                     model = previewRequest,
                     contentDescription = null,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .onSizeChanged { imageSize = it },
+                    modifier = Modifier.fillMaxSize(),
                     contentScale = contentScale,
-                    filterQuality = FilterQuality.Low
+                    filterQuality = FilterQuality.Low,
+                    onSuccess = { state ->
+                        val intrinsic = state.painter.intrinsicSize
+                        val w = intrinsic.width.toInt()
+                        val h = intrinsic.height.toInt()
+                        if (imageSize == IntSize.Zero && w > 0 && h > 0) {
+                            imageSize = IntSize(w, h)
+                        }
+                    }
                 )
             }
             AsyncImage(
                 model = request,
                 contentDescription = contentDescription,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .onSizeChanged { imageSize = it },
+                modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale,
                 error = error,
                 placeholder = placeholder,
-                onSuccess = {
+                onSuccess = { state ->
+                    val intrinsic = state.painter.intrinsicSize
+                    val w = intrinsic.width.toInt()
+                    val h = intrinsic.height.toInt()
+                    if (w > 0 && h > 0) {
+                        imageSize = IntSize(w, h)
+                    }
                     if (!fullReady) fullReady = true
                 },
                 onError = {
