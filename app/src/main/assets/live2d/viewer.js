@@ -70,6 +70,11 @@
         if (window.PIXI && PIXI.live2d && PIXI.live2d.config) {
             PIXI.live2d.config.idleMotionFadingDuration = 400;
         }
+        // PartOpacity 曲线（部件显隐/换嘴型/换手臂等开关）默认被运行时忽略，
+        // 碧蓝动作里大量用 0/1 部件不透明度切换姿态，必须打开该开关才对得上游戏画面
+        if (window.PIXI && PIXI.live2d && PIXI.live2d.CubismConfig) {
+            PIXI.live2d.CubismConfig.setOpacityFromMotion = true;
+        }
     } catch (e) { /* config 不可达则退回库默认 */ }
 
     var fitScale = 1;
@@ -82,8 +87,8 @@
     /** 非待机组首帧预载条数（资源包直读模型单组可能上百条，全量解析会卡首帧） */
     var PRELOAD_PER_GROUP = 6;
 
-    /** 点击模型时的候选动作组（碧蓝航线触摸系动作） */
-    var TOUCH_GROUPS = ['touch_body', 'touch_head', 'touch_special', 'main_1', 'main_2', 'main_3'];
+    /** 点击模型时的候选动作组（碧蓝航线触摸/主界面系动作，按优先级排列） */
+    var TOUCH_GROUPS = ['touch_body', 'main_1', 'main_2', 'main_3', 'main', 'touch_head', 'touch_special'];
 
     // 手势指针表（模块级：陪伴调度器需要感知"用户正在交互"以顺延触发）
     var pointers = new Map();
@@ -124,11 +129,16 @@
         var out = [];
         try {
             var mg = model.internalModel.motionManager;
-            if (mg.groups && mg.groups.idle) out.push(mg.groups.idle);
             var defs = mg.definitions || {};
+            // 先按模型定义表找真实的待机组（大小写不敏感，碧蓝模型通常是小写 idle）；
+            // 不能把运行时硬编码的默认名 "Idle" 排在前面，否则 load 时接线的仍是
+            // 不存在的 "Idle" → 待机永远起不来（动作播完定格）。
             Object.keys(defs).forEach(function (g) {
-                if (g !== out[0] && g.toLowerCase() === 'idle' && out.indexOf(g) < 0) out.push(g);
+                if (g.toLowerCase() === 'idle' && out.indexOf(g) < 0) out.push(g);
             });
+            if (mg.groups && mg.groups.idle && out.indexOf(mg.groups.idle) < 0) {
+                out.push(mg.groups.idle);
+            }
         } catch (e) { /* 忽略，退回默认名 */ }
         if (!out.length) out.push('idle');
         return out;
@@ -164,9 +174,11 @@
         } catch (e) { return []; }
     }
 
-    /** 陪伴触发候选：全部非待机组；连发避免与上次同组 */
+    /** 陪伴触发候选：全部非待机组（拖拽反应只由手势触发，不参与随机）；连发避免与上次同组 */
     function pickCompanionGroup() {
-        var groups = availableGroups().filter(function (g) { return g !== 'idle'; });
+        var groups = availableGroups().filter(function (g) {
+            return g !== 'idle' && g !== 'touch_drag';
+        });
         if (!groups.length) return null;
         if (groups.length > 1 && companion.lastGroup) {
             var filtered = groups.filter(function (g) { return g !== companion.lastGroup; });
@@ -317,12 +329,15 @@
         startIdleMotion();
     }
 
-    // ---------- 待机预排队（消除结束空档帧） ----------
-    // 运行时重启待机要等上一条完全结束（IDLE 优先级门控要求 currentPriority=0），
-    // 中间存在参数冻结的空档帧。预排队在剩余 <400ms 时以 NORMAL(2) 优先级提前
-    // 启动同组下一条（2>1 越过门控；startRandomMotion 天然排除在播条目）→
-    // Cubism 队列对新条目自动给现行条目 setFadeOut → 新旧 400ms 重叠交叉淡化。
-    // 单动作待机组无可切条目，退回"短淡入 + 循环姿态首尾连续"路径。
+    // ---------- 待机随机切换（每圈换一条待机动作，贴近游戏表现） ----------
+    // 待机动作被置为循环态后 getDuration() 恒为 -1，旧实现据此判断剩余时间永远不会触发，
+    // 结果同一条待机无限原地循环。改为在当前待机播到剩余 <400ms 时提前启动同组下一条
+    // （startRandomMotion 天然排除当前条目）：
+    //  - 必须用 FORCE(3)：首次切换后新待机优先级就是 2，NORMAL(2) 的 2<=2 门控会拒绝后续切换；
+    //    只有 idle 组会走到这里，且 FORCE 仍会被用户新触发的同优先级动作抢占；
+    //  - 旧条目被立即停下、新条目从当前冻结姿态 400ms 淡入接管（无结束空档帧）；
+    //  - 多条待机轮换随机，不会反复播同一条；
+    //  - 单动作待机组无可切条目，退回循环态原地续播。
     var idlePrequeued = false;
 
     function prequeueNextIdle() {
@@ -340,14 +355,23 @@
         var idleNames = idleGroupNames();
         if (idleNames.indexOf(group) < 0) return;
         var duration = -1;
-        try { duration = motion.getDuration(); } catch (e) { return; }
+        // 待机动作已置循环态：getDuration() 对循环动作恒返回 -1，
+        // 必须取 getLoopDuration()（原始单圈时长）才能正确判断剩余时间
+        try {
+            duration = motion.getLoopDuration ? motion.getLoopDuration() : motion.getDuration();
+        } catch (e) { return; }
         if (!(duration > 0)) return;
         var remaining = duration - (performance.now() - lastMotionStartAt) / 1000;
-        if (!(remaining > 0) || remaining > 0.4) return;
-        if (groupMotionCount(group) < 2) return; // 单条待机：无可切，短淡入兜底
+        // 极短待机（<0.4s）按比例提前切换，避免剩余时间一开始就落入门限导致逐帧抖动切换
+        var lead = Math.min(0.4, duration * 0.35);
+        if (!(remaining > 0) || remaining > lead) return;
+        if (groupMotionCount(group) < 2) return; // 单条待机：无可切，原地循环兜底
         idlePrequeued = true;
+        dbg('idle prequeue: ' + group + ' (remaining=' + remaining.toFixed(2) + 's)');
         try {
-            mg.startRandomMotion(group, 2).catch(function () { idlePrequeued = false; });
+            Promise.resolve(mg.startRandomMotion(group, 3)).then(function (started) {
+                if (!started) idlePrequeued = false;
+            }).catch(function () { idlePrequeued = false; });
         } catch (e) {
             idlePrequeued = false;
         }
@@ -654,25 +678,54 @@
         }
     }
 
-    /** 点击互动：从模型实际拥有的触摸系组里随机；全缺时退而求其次用任意非待机组 */
+    /** 组内动作随机序号：多条时避免连续两次抽到同一条（贴合游戏内随机动作观感） */
+    var lastMotionIndexByGroup = {};
+    function pickMotionIndex(group) {
+        var count = groupMotionCount(group);
+        if (count <= 1) return 0;
+        var prev = lastMotionIndexByGroup[group];
+        var candidates = [];
+        for (var i = 0; i < count; i++) {
+            if (i !== prev) candidates.push(i);
+        }
+        var idx = candidates.length ? candidates[Math.floor(Math.random() * candidates.length)] : 0;
+        lastMotionIndexByGroup[group] = idx;
+        return idx;
+    }
+
+    /**
+     * 点击互动：优先普通触摸组（touch_body），没有时从主界面/其他触摸组里随机；
+     * 组内多条动作随机取序号（不再永远播 0 号）。
+     */
     function fireTapInteraction() {
         var all = availableGroups();
-        var pool = TOUCH_GROUPS.filter(function (g) { return all.indexOf(g) >= 0; });
-        if (!pool.length) pool = all.filter(function (g) { return g !== 'idle'; });
-        if (!pool.length) return;
-        var g = pool[Math.floor(Math.random() * pool.length)];
-        post({ t: 'tap', group: g });
-        playMotion(g, 0);
+        var group = null;
+        if (all.indexOf('touch_body') >= 0) {
+            group = 'touch_body';
+        } else {
+            var pool = TOUCH_GROUPS.filter(function (g) {
+                return g !== 'touch_body' && all.indexOf(g) >= 0;
+            });
+            if (!pool.length) {
+                pool = all.filter(function (g) { return g !== 'idle' && g !== 'touch_drag'; });
+            }
+            if (!pool.length) return;
+            group = pool[Math.floor(Math.random() * pool.length)];
+        }
+        post({ t: 'tap', group: group });
+        playMotion(group, pickMotionIndex(group));
     }
 
     // ---------- 部位互动点提示 ----------
-    // 只使用皮肤 model3.json 自带的 HitAreas（Cubism 的 getHitAreaDefs）。
-    // 皮肤没有定义 HitAreas（或对应 drawable 不存在）时不生成任何提示点；
-    // 不按动作组名、模型包围盒或固定比例伪造互动点。
-    // 提示层是 pointer-events:none 的 DOM 浮层；点按判定仍由 canvas 处理，命中标记后
-    // 播放该部位映射到的触摸动作组，点击模型其他区域保持原来的随机互动。
+    // 互动区来自皮肤自身的触摸区网格：model3.json 的 HitAreas（getHitAreaDefs），
+    // 旧产物/手动模型没有 HitAreas 时退回 moc3 内置的 TouchHead/TouchBody/TouchSpecial
+    // drawable（与游戏内判定同一套网格），不按动作组名、模型包围盒或固定比例伪造。
+    // 提示层是 pointer-events:none 的 DOM 浮层；点按判定用部位网格的实时屏幕包围盒，
+    // 重叠区域按 特殊 > 头部 > 身体 的优先级裁决，点其他区域保持原有随机互动。
     var hitHints = { enabled: true, points: [], radius: 28 };
     var HIT_LABELS = { touch_head: '摸头', touch_body: '身体', touch_special: '特殊' };
+    var HIT_GROUP_PRIORITY = { touch_special: 3, touch_head: 2, touch_body: 1 };
+    var KNOWN_HIT_AREA_RE = /^(?:Touch|HitArea)(?:Head|Body|Special|Chest|Bust|Face)\d*$/i;
 
     function hitAreaGroup(def, avail) {
         var key = String((def && (def.name || def.id)) || '').toLowerCase();
@@ -695,14 +748,8 @@
         return model.transform.worldTransform.apply(local, { x: 0, y: 0 });
     }
 
-    function buildHitPoints() {
-        var layer = document.getElementById('hitLayer');
-        hitHints.points = [];
-        if (!layer || !model) return;
-        layer.innerHTML = '';
-
-        var avail = availableGroups();
-        var points = [];
+    /** 取皮肤的触摸区定义：优先 model3 HitAreas，缺省时识别 moc3 内置 Touch* drawable */
+    function collectHitAreaDefs() {
         var defs = [];
         try {
             var internal = model.internalModel;
@@ -711,9 +758,46 @@
             }
         } catch (e) { defs = []; }
         defs = defs.filter(function (d) { return d && d.index >= 0; });
+        if (defs.length) return defs;
+        try {
+            var internal2 = model.internalModel;
+            var ids = internal2 && internal2.getDrawableIDs ? internal2.getDrawableIDs() : [];
+            var seen = {};
+            for (var i = 0; i < ids.length; i++) {
+                var id = String(ids[i] || '');
+                if (!KNOWN_HIT_AREA_RE.test(id) || seen[id]) continue;
+                seen[id] = true;
+                defs.push({ id: id, name: id, index: i });
+            }
+        } catch (e) { /* 识别失败按无互动区处理 */ }
+        return defs;
+    }
 
-        // 只认皮肤自带的 HitAreas：名称/Id 来自 model3.json，位置取真实部位 drawable
-        // 的包围盒中心（再经 localTransform/worldTransform 投到屏幕）。
+    /** 触摸区网格当前帧的屏幕包围盒（模型缩放平移到屏幕后的矩形 + 面积） */
+    function hitAreaScreenRect(index) {
+        var b = null;
+        try { b = model.internalModel.getDrawableBounds(index); } catch (e) { b = null; }
+        if (!b || !(b.width > 0) || !(b.height > 0)) return null;
+        var p1 = modelPointToGlobal(b.x, b.y);
+        var p2 = modelPointToGlobal(b.x + b.width, b.y + b.height);
+        if (!p1 || !p2) return null;
+        var minX = Math.min(p1.x, p2.x), maxX = Math.max(p1.x, p2.x);
+        var minY = Math.min(p1.y, p2.y), maxY = Math.max(p1.y, p2.y);
+        return { minX: minX, maxX: maxX, minY: minY, maxY: maxY, area: (maxX - minX) * (maxY - minY) };
+    }
+
+    function buildHitPoints() {
+        var layer = document.getElementById('hitLayer');
+        hitHints.points = [];
+        if (!layer || !model) return;
+        layer.innerHTML = '';
+
+        var avail = availableGroups();
+        var points = [];
+        var defs = collectHitAreaDefs();
+
+        // 位置每帧按部位 drawable 实时包围盒中心重算（跟随动作/呼吸移动），
+        // 这里只校验初始帧有效并建 DOM 节点。
         for (var i = 0; i < defs.length; i++) {
             var idx = defs[i].index;
             var rect = null;
@@ -723,9 +807,7 @@
             points.push({
                 group: areaGroup,
                 label: hitAreaLabel(defs[i], areaGroup),
-                mx: rect.x + rect.width / 2,
-                my: rect.y + rect.height / 2,
-                hasModelCenter: true
+                index: idx
             });
         }
 
@@ -746,7 +828,7 @@
         });
         hitHints.points = points;
         layer.style.display = (hitHints.enabled && points.length > 0) ? '' : 'none';
-        // 告知宿主：只有当前皮肤真的带 HitAreas 时才显示「互动点」开关
+        // 告知宿主：只有当前皮肤真的带触摸区时才显示「互动点」开关
         post({ t: 'hitHints', available: points.length > 0 });
         updateHitHints(true);
     }
@@ -755,10 +837,12 @@
         if (!model || !hitHints.enabled || !hitHints.points.length) return;
         for (var i = 0; i < hitHints.points.length; i++) {
             var point = hitHints.points[i];
-            if (!point.hasModelCenter) continue;
             var g = null;
             try {
-                g = modelPointToGlobal(point.mx, point.my);
+                var b = model.internalModel.getDrawableBounds(point.index);
+                if (b && (b.width > 0) && (b.height > 0)) {
+                    g = modelPointToGlobal(b.x + b.width / 2, b.y + b.height / 2);
+                }
             } catch (e) {
                 g = null;
             }
@@ -783,18 +867,44 @@
         }
     }
 
+    /**
+     * 点按命中测试（与「互动点」显示开关解耦：关掉提示点只隐藏浮标，
+     * 点头部仍触发摸头——游戏内同样没有提示点）。
+     */
     function hitAt(clientX, clientY) {
-        if (!hitHints.enabled) return null;
+        if (!model || !hitHints.points.length) return null;
         var best = null;
-        var bestDist = hitHints.radius * hitHints.radius;
+        var bestPriority = -1;
+        var bestArea = Number.POSITIVE_INFINITY;
         for (var i = 0; i < hitHints.points.length; i++) {
             var point = hitHints.points[i];
-            var dx = point.x - clientX;
-            var dy = point.y - clientY;
+            var rect = hitAreaScreenRect(point.index);
+            if (!rect) continue;
+            if (clientX < rect.minX || clientX > rect.maxX ||
+                clientY < rect.minY || clientY > rect.maxY) continue;
+            var priority = HIT_GROUP_PRIORITY[point.group] != null
+                ? HIT_GROUP_PRIORITY[point.group] : 0;
+            if (priority > bestPriority || (priority === bestPriority && rect.area < bestArea)) {
+                best = point;
+                bestPriority = priority;
+                bestArea = rect.area;
+            }
+        }
+        if (best) return best;
+        // 兜底：包围盒退化/过小时按中心点 28px 半径判定
+        var bestDist = hitHints.radius * hitHints.radius;
+        for (var j = 0; j < hitHints.points.length; j++) {
+            var pt = hitHints.points[j];
+            var r2 = hitAreaScreenRect(pt.index);
+            if (!r2) continue;
+            var cx = (r2.minX + r2.maxX) / 2;
+            var cy = (r2.minY + r2.maxY) / 2;
+            var dx = cx - clientX;
+            var dy = cy - clientY;
             var dist = dx * dx + dy * dy;
             if (dist <= bestDist) {
                 bestDist = dist;
-                best = point;
+                best = pt;
             }
         }
         return best;
@@ -808,7 +918,7 @@
             return;
         }
         post({ t: 'tap', group: group });
-        playMotion(group, 0);
+        playMotion(group, pickMotionIndex(group));
     }
 
     function setHitHints(enabled) {
@@ -820,8 +930,9 @@
 
     function bindGestures(canvas) {
         var pinchDist = 0;
-        var drag = null;        // {x, y, moved, time}
+        var drag = null;        // {x, y, moved, time, onModel}
         var lastTapAt = 0;
+        var lastDragMotionAt = 0; // 拖拽反应动作（touch_drag）节流：两次之间至少间隔 1.4s
 
         canvas.addEventListener('pointerdown', function (e) {
             try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
@@ -831,7 +942,11 @@
             maybePostTouch(true);
             pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
             if (pointers.size === 1) {
-                drag = { x: e.clientX, y: e.clientY, moved: false, time: performance.now() };
+                // 从角色部位上起手拖动才算「拖拽互动」（空白处拖动只是平移视角）
+                drag = {
+                    x: e.clientX, y: e.clientY, moved: false,
+                    time: performance.now(), onModel: !!hitAt(e.clientX, e.clientY)
+                };
             } else if (pointers.size === 2) {
                 var pts = Array.from(pointers.values());
                 pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -858,6 +973,12 @@
                     drag.moved = true;
                 }
                 if (drag.moved) {
+                    // 拖拽角色部位时触发 touch_drag 反应动作（每手势一次，1.4s 冷却；不配语音）
+                    if (drag.onModel && performance.now() - lastDragMotionAt > 1400 &&
+                        groupMotionCount('touch_drag') > 0) {
+                        lastDragMotionAt = performance.now();
+                        playMotion('touch_drag', pickMotionIndex('touch_drag'));
+                    }
                     userX += dx;
                     userY += dy;
                     cancelTransformAnim();
@@ -952,6 +1073,137 @@
         } catch (e) {
             postLog('缩略图生成失败: ' + ((e && e.message) || e));
         }
+    }
+
+    // ---------- 参数别名 + 口型同步 ----------
+    // 碧蓝老皮肤部分参数沿用大写旧命名（PARAM_EYE_L_OPEN / PARAM_MOUTH_OPEN_Y /
+    // PARAM_ANGLE_Z / PARAM_BREATH ...）：运行时自带的注视、呼吸、眨眼逻辑只认
+    // ParamXxx 标准名，这里在加载后按归一化名重绑到模型实际参数 id，并补建缺失的
+    // 眨眼驱动器；同时解析口型参数 id 供互动语音口型同步使用。
+    var lipSyncParamId = null;
+    var lipSync = { speaking: false, value: 0, t: 0, seed: 0, lastAt: 0 };
+
+    function normParamId(id) {
+        return String(id || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    }
+
+    function setupParamAliases(m) {
+        try {
+            var im = m.internalModel;
+            var core = im && im.coreModel;
+            var coreModel = core && core.getModel ? core.getModel() : null;
+            var params = coreModel && coreModel.parameters ? coreModel.parameters.ids : null;
+            if (!params) return;
+            var index = {};
+            var normalized = {};
+            for (var i = 0; i < params.length; i++) {
+                var id = String(params[i]);
+                index[id] = true;
+                var key = normParamId(id);
+                if (!(key in normalized) || (/^Param/.test(id) && !/^Param/.test(normalized[key]))) {
+                    normalized[key] = id;
+                }
+            }
+            function findParam(candidates) {
+                for (var a = 0; a < candidates.length; a++) {
+                    if (index[candidates[a]]) return candidates[a];
+                }
+                for (var b = 0; b < candidates.length; b++) {
+                    var hit = normalized[normParamId(candidates[b])];
+                    if (hit) return hit;
+                }
+                return null;
+            }
+            function alias(prop, candidates) {
+                var found = findParam(candidates);
+                if (found) im[prop] = found;
+            }
+            alias('idParamAngleX', ['ParamAngleX']);
+            alias('idParamAngleY', ['ParamAngleY']);
+            alias('idParamAngleZ', ['ParamAngleZ']);
+            alias('idParamEyeBallX', ['ParamEyeBallX']);
+            alias('idParamEyeBallY', ['ParamEyeBallY']);
+            alias('idParamBodyAngleX', ['ParamBodyAngleX']);
+            alias('idParamBreath', ['ParamBreath']);
+            // 呼吸默认参数表也写死了标准名，逐个重绑到模型实际参数 id
+            try {
+                var bps = im.breath && im.breath.getParameters ? im.breath.getParameters() : [];
+                for (var bi = 0; bi < bps.length; bi++) {
+                    var mapped = findParam([bps[bi].parameterId]);
+                    if (mapped) bps[bi].parameterId = mapped;
+                }
+            } catch (e2) { /* 忽略 */ }
+            // 眨眼：模型没声明 EyeBlink 组但存在旧命名开眼参数时，补建驱动器
+            var eyeL = findParam(['ParamEyeLOpen']);
+            var eyeR = findParam(['ParamEyeROpen']);
+            if (eyeL && eyeR) {
+                try {
+                    var mg = im.motionManager;
+                    if (mg && mg.eyeBlinkIds && !mg.eyeBlinkIds.length) mg.eyeBlinkIds = [eyeL, eyeR];
+                    if (!im.eyeBlink && PIXI.live2d.CubismEyeBlink) {
+                        var blink = PIXI.live2d.CubismEyeBlink.create({
+                            getEyeBlinkParameters: function () { return [eyeL, eyeR]; }
+                        });
+                        if (blink) im.eyeBlink = blink;
+                    }
+                } catch (e3) { /* 忽略 */ }
+            }
+            // 口型参数：优先模型 Groups.LipSync，其次标准名/旧命名兜底
+            var mouth = null;
+            try {
+                var g = im.settings && im.settings.getLipSyncParameters
+                    ? im.settings.getLipSyncParameters() : null;
+                if (g && g.length) mouth = g[0];
+            } catch (e4) { /* 忽略 */ }
+            if (!mouth) mouth = findParam(['ParamMouthOpenY', 'ParamMouthOpen']);
+            lipSyncParamId = mouth || null;
+            if (mouth) {
+                try {
+                    var mg2 = im.motionManager;
+                    if (mg2 && mg2.lipSyncIds && !mg2.lipSyncIds.length) mg2.lipSyncIds = [mouth];
+                } catch (e5) { /* 忽略 */ }
+            }
+            dbg('params alias: gaze=' + [im.idParamAngleX, im.idParamAngleY, im.idParamAngleZ].join(',')
+                + ' blink=' + eyeL + ',' + eyeR + ' lip=' + lipSyncParamId);
+        } catch (e) { dbg('param alias failed: ' + e); }
+    }
+
+    /** 宿主下发「互动语音正在播放」：驱动嘴型张合（音节包络 + 指数平滑，停播后自然闭合） */
+    function setSpeaking(on) {
+        var next = !!on;
+        if (next && !lipSync.speaking) {
+            lipSync.t = 0;
+            lipSync.seed = Math.random() * 10;
+        }
+        lipSync.speaking = next;
+    }
+
+    /** 在 coreModel.update() 之前写入口型参数（此时 motion/表情/眨眼都已算完） */
+    function applyLipSync() {
+        if (!model || !lipSyncParamId) return;
+        var now = performance.now();
+        var dt = lipSync.lastAt > 0 ? (now - lipSync.lastAt) / 1000 : 0.016;
+        lipSync.lastAt = now;
+        if (dt < 0) dt = 0;
+        if (dt > 0.1) dt = 0.1;
+        // 未发声且嘴已闭合：不再写参数，避免压掉动作/表情自带的嘴型曲线
+        if (!lipSync.speaking && lipSync.value <= 0.01) return;
+        var target = 0;
+        if (lipSync.speaking) {
+            lipSync.t += dt;
+            var t = lipSync.t;
+            var a = Math.abs(Math.sin(t * 5.2 + lipSync.seed));
+            var b = Math.abs(Math.sin(t * 3.07 + lipSync.seed * 1.7 + 0.7));
+            var slow = 0.6 + 0.4 * Math.sin(t * 1.6 + lipSync.seed * 0.9);
+            target = Math.min(1, (0.22 + 0.62 * (a * 0.62 + b * 0.38)) * slow);
+        }
+        var tau = lipSync.speaking ? 0.03 : 0.07;
+        var k = 1 - Math.exp(-dt / tau);
+        lipSync.value += (target - lipSync.value) * k;
+        if (lipSync.value < 0.005 && !lipSync.speaking) lipSync.value = 0;
+        try {
+            model.internalModel.coreModel.setParameterValueById(lipSyncParamId, lipSync.value, 1);
+        } catch (e) { /* 参数不可写时静默 */ }
     }
 
     // ---------- 启动 ----------
@@ -1092,8 +1344,10 @@
                 var rel = String(manifest.model3).split('/').map(encodeURIComponent).join('/');
                 dbg('model3=' + rel + ' files=' + (manifest.files ? manifest.files.length : 'n/a'));
                 dbg('from start');
+                // autoInteract=false：视线跟随/点击互动统一由下方自定义手势处理，
+                // 避免 PIXI 交互系统在每次指针移动时重复 focus 与额外命中计算
                 return PIXI.live2d.Live2DModel.from(BASE + rel, {
-                    autoInteract: true,
+                    autoInteract: false,
                     autoUpdate: true
                 });
             })
@@ -1113,6 +1367,11 @@
                 // 锚点居中：position 直接表示模型中心的屏幕位置
                 m.anchor.set(0.5, 0.5);
                 app.stage.addChild(m);
+                // 参数别名（旧命名眨眼/口型/注视/呼吸）+ 口型同步挂钩
+                setupParamAliases(m);
+                try {
+                    m.internalModel.on('beforeModelUpdate', applyLipSync);
+                } catch (err) { /* 事件不可用则仅无口型同步 */ }
                 computeFit();
                 applyTransform();
                 dbg('fitted scale=' + m.scale.x + ' pos=' + m.x + ',' + m.y
@@ -1173,7 +1432,10 @@
                         post({ t: 'motionFinish' });
                     });
                     // motionStart 事件由 MotionState 发出，MotionManager 是否转发依版本而异 → 两处都挂
-                    mg.on('motionStart', markStart);
+                    mg.on('motionStart', function (group, index) {
+                        markStart();
+                        dbg('motionStart ' + group + '[' + index + ']');
+                    });
                     if (mg.state && mg.state.on) mg.state.on('motionStart', markStart);
                 } catch (err) { /* 事件不可用不影响渲染（帧率治理退化为仅交互升频） */ }
 
@@ -1271,8 +1533,10 @@
         setGyro: setGyro,
         /** 陀螺仪倾斜信号流（-1..1，右倾/后仰为正；宿主 ~16Hz 持续下发） */
         setGyroTilt: setGyroTilt,
-        /** 互动点提示开关（关闭后隐藏标记、点击恢复随机互动） */
-        setHitHints: setHitHints
+        /** 互动点提示开关（关闭后仅隐藏浮标，部位点按判定仍按皮肤触摸区生效） */
+        setHitHints: setHitHints,
+        /** 口型同步开关（宿主在互动语音实际播放期间置 true） */
+        setSpeaking: setSpeaking
     };
 
     post({ t: 'ready' });

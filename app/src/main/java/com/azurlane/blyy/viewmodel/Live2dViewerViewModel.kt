@@ -18,6 +18,7 @@ import com.azurlane.blyy.util.Live2dLibrary
 import com.azurlane.blyy.util.Live2dModelInfo
 import com.azurlane.blyy.util.Live2dNameResolver
 import com.azurlane.blyy.util.Live2dSkinNameRegistry
+import com.azurlane.blyy.util.Live2dVoicePolicy
 import com.azurlane.blyy.util.Live2dWebViewClient
 import com.azurlane.blyy.util.SkinVoiceIndex
 import com.azurlane.blyy.util.gameimport.GameAssetExporter
@@ -25,6 +26,7 @@ import com.azurlane.blyy.util.gameimport.GameAssetExportTarget
 import com.azurlane.blyy.util.gameimport.GameAssetInfo
 import com.azurlane.blyy.util.gameimport.GameAssetKind
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,6 +87,8 @@ class Live2dViewerViewModel @Inject constructor(
         val voiceLines: List<VoiceLine> = emptyList(),
         /** 当前展示的台词气泡（null = 隐藏） */
         val voiceBubble: VoiceBubble? = null,
+        /** 互动语音是否正在发声（渲染端据此做口型同步） */
+        val speaking: Boolean = false,
         /** 陪伴模式开关（运行时态：每次进查看器默认关闭，不跨会话记忆） */
         val companionEnabled: Boolean = false,
         /** 陪伴模式：随机动作触发间隔（秒，持久化） */
@@ -126,12 +130,61 @@ class Live2dViewerViewModel @Inject constructor(
     /** 皮肤表分类（默认/换装序列/誓约/改造），规则见 [SkinVoiceIndex] */
     private var skinTables: SkinVoiceIndex.SkinTables = SkinVoiceIndex.classify(emptyList())
 
+    /** 共享 MediaController 引用（口型同步监听用） */
+    private var controller: androidx.media3.session.MediaController? = null
+
+    /** 当前互动语音的媒体 id（用于判断播放器里是否是本查看器触发的台词） */
+    private var interactionMediaId: String? = null
+
+    /** ViewModel 已清理标记（异步 Controller 回调取消用） */
+    private var cleared = false
+
+    /**
+     * 播放器状态监听：仅当正在播放的是本查看器触发的互动语音时，
+     * 把 speaking 置真驱动渲染端口型同步（其他页面/全局播放不联动）。
+     */
+    private val speakingListener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            syncSpeaking()
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            syncSpeaking()
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            syncSpeaking()
+        }
+    }
+
+    private fun syncSpeaking() {
+        val ctrl = controller ?: return
+        val mediaId = interactionMediaId
+        val speaking = mediaId != null && ctrl.isPlaying && ctrl.currentMediaItem?.mediaId == mediaId
+        if (_state.value.speaking != speaking) {
+            _state.update { it.copy(speaking = speaking) }
+        }
+    }
+
     init {
         load()
+        playbackServiceConnection.mediaController.whenReady(canceled = { cleared }) { ctrl ->
+            viewModelScope.launch(Dispatchers.Main.immediate) {
+                if (cleared) return@launch
+                controller = ctrl
+                ctrl.addListener(speakingListener)
+                syncSpeaking()
+            }
+        }
         viewModelScope.launch {
             settingsDataStore.live2dVoiceEnabled.collect { enabled ->
                 _state.update { it.copy(voiceEnabled = enabled) }
-                if (enabled) ensureVoicesLoaded() else dismissVoiceBubble()
+                if (enabled) {
+                    ensureVoicesLoaded()
+                } else {
+                    dismissVoiceBubble()
+                    stopInteractionAudio()
+                }
             }
         }
         viewModelScope.launch {
@@ -431,77 +484,32 @@ class Live2dViewerViewModel @Inject constructor(
     }
 
     /**
-     * 动作组 → 台词场景关键词（wiki 表头原文做 contains 匹配）。
-     * 无映射的动作组（如待机循环）返回 null = 不配音。
-     */
-    private val GROUP_SCENE_KEYWORDS = mapOf(
-        "touch_head" to listOf("摸头"),
-        // 资源包直读产物里的拖拽反应（touch_dragN）与触摸待机（touch_idleN）
-        "touch_drag" to listOf("普通触摸", "触摸"),
-        "touch_idle" to listOf("普通触摸", "触摸"),
-        "touch_special" to listOf("特殊触摸"),
-        "touch_body" to listOf("普通触摸", "触摸"),
-        "main_1" to listOf("普通触摸", "触摸"),
-        "main_2" to listOf("普通触摸", "触摸"),
-        "main_3" to listOf("普通触摸", "触摸"),
-        "effect" to listOf("特殊触摸", "触摸"),
-        "login" to listOf("登录"),
-        "wedding" to listOf("誓约"),
-        "home" to listOf("主界面", "大厅"),
-        "complete" to listOf("完成"),
-        "mail" to listOf("邮件"),
-        "mission" to listOf("任务提醒", "任务"),
-        "mission_complete" to listOf("任务完成", "完成")
-    )
-
-    private val FALLBACK_KEYWORDS = listOf("普通触摸", "触摸")
-
-    /**
-     * 皮肤 × 场景双维选台词：
-     * 优先级 = 目标皮肤(精确关键词) → 默认装扮(精确关键词) → 全部(精确关键词)
-     * → 目标皮肤(触摸系兜底) → 默认装扮(兜底) → 全部(兜底)。
-     * 目标皮肤 = 模型目录 _N 对应换装序列第 N 位；誓约动作优先走【誓约】表。
+     * 皮肤 × 场景双维选台词（规则与关键词表见 [Live2dVoicePolicy]）：
+     * 动作组 → 场景关键词，按誓约/当前皮肤/默认装扮/全部台词顺序取词；
+     * 主界面动作组 `main_N` 对齐第 N 句主界面台词。
      */
     private fun pickVoice(lines: List<VoiceLine>, group: String?): VoiceLine? {
-        if (lines.isEmpty()) return null
-        val keywords = group?.let { GROUP_SCENE_KEYWORDS[it] } ?: return null
-        // 资源目录 _N：_1=通常，_2 起对应换装1、换装2…（换装k = 换装序列第 k-1 位）
-        val targetSkin = skinIndex?.let { idx ->
-            if (idx >= 2) skinTables.skinSequence.getOrNull(idx - 2) else null
-        }
-        val oathSkin = if (group == "wedding") {
-            skinTables.oathNames.firstOrNull()
-        } else null
-
-        val pools = buildList {
-            oathSkin?.let { add(linesBySkin[it].orEmpty()) }
-            targetSkin?.let { add(linesBySkin[it].orEmpty()) }
-            add(lines.filter { it.skinName in skinTables.defaultNames })
-            add(lines)
-        }
-        for (pool in pools) {
-            pickByKeywords(pool, keywords)?.let { return it }
-        }
-        for (pool in pools) {
-            pickByKeywords(pool, FALLBACK_KEYWORDS)?.let { return it }
-        }
-        return null
-    }
-
-    private fun pickByKeywords(pool: List<VoiceLine>, keywords: List<String>): VoiceLine? {
-        val valid = pool.filter { it.audioUrl.isNotBlank() }
-        if (valid.isEmpty()) return null
-        val matched = keywords.firstNotNullOfOrNull { k ->
-            valid.filter { it.scene.contains(k) }.takeIf { it.isNotEmpty() }
-        } ?: return null
-        val candidate = matched.random()
-        val picked = if (candidate == lastPlayedLine && matched.size > 1) {
-            matched.filter { it != candidate }.random()
-        } else {
-            candidate
-        }
+        val picked = Live2dVoicePolicy.pick(
+            linesBySkin = linesBySkin,
+            allLines = lines,
+            group = group,
+            skinIndex = skinIndex,
+            tables = skinTables,
+            lastPlayed = lastPlayedLine
+        ) ?: return null
         lastPlayedLine = picked
         return picked
+    }
+
+    /** 关闭互动语音时停掉本查看器触发的语音（不干扰全局语音播放器的其他内容） */
+    private fun stopInteractionAudio() {
+        val ctrl = controller ?: return
+        val mediaId = interactionMediaId ?: return
+        if (ctrl.currentMediaItem?.mediaId == mediaId) {
+            ctrl.stop()
+        }
+        interactionMediaId = null
+        syncSpeaking()
     }
 
     /** 经共享 PlaybackService 播放单条语音（setMediaItem 顶替上一条，无需手动停止） */
@@ -509,6 +517,7 @@ class Live2dViewerViewModel @Inject constructor(
         val url = line.getActiveAudioUrl(language)
         if (url.isBlank()) return
         Log.d(TAG, "播放互动语音: ${line.scene} · ${line.skinName}")
+        interactionMediaId = url
         val cleanDialogue = line.dialogue.replace("\n", " ").replace("\r", "").trim()
         val metadata = androidx.media3.common.MediaMetadata.Builder()
             .setTitle(cleanDialogue)
@@ -520,12 +529,23 @@ class Live2dViewerViewModel @Inject constructor(
             .setUri(url)
             .setMediaMetadata(metadata)
             .build()
-        playbackServiceConnection.mediaController.whenReady { player ->
-            player.setMediaItem(item)
-            player.repeatMode = Player.REPEAT_MODE_OFF
-            player.prepare()
-            player.play()
+        playbackServiceConnection.mediaController.whenReady(canceled = { cleared }) { player ->
+            viewModelScope.launch(Dispatchers.Main.immediate) {
+                if (cleared) return@launch
+                player.setMediaItem(item)
+                player.repeatMode = Player.REPEAT_MODE_OFF
+                player.prepare()
+                player.play()
+                syncSpeaking()
+            }
         }
+    }
+
+    override fun onCleared() {
+        cleared = true
+        controller?.removeListener(speakingListener)
+        controller = null
+        super.onCleared()
     }
 
     companion object {

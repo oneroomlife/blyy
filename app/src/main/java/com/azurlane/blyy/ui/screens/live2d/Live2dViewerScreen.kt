@@ -172,16 +172,18 @@ enum class L2dBgMode(val label: String) {
 private val MOTION_GROUP_LABELS: Map<String, String> = mapOf(
     "idle" to "待机",
     "login" to "登录",
-    "complete" to "完成",
+    "complete" to "委托完成",
     "effect" to "特效",
-    "home" to "主界面",
-    "mail" to "邮件",
-    "main_1" to "触摸·一",
-    "main_2" to "触摸·二",
-    "main_3" to "触摸·三",
-    "mission" to "任务",
+    "home" to "回港",
+    "mail" to "邮件提醒",
+    "main" to "主界面",
+    "main_1" to "主界面·一",
+    "main_2" to "主界面·二",
+    "main_3" to "主界面·三",
+    "mission" to "任务提醒",
     "mission_complete" to "任务完成",
-    "touch_body" to "抚摸身体",
+    "touch_body" to "触摸",
+    "touch_drag" to "拖拽",
     "touch_head" to "摸头",
     "touch_special" to "特殊触摸",
     "wedding" to "誓约",
@@ -426,6 +428,11 @@ fun Live2dViewerScreen(
     // 互动点提示开关下发渲染端：每次页面重载/重试完成后重推，避免 toggle 先于页面就绪丢失
     LaunchedEffect(state.hitHintsEnabled, phase, reloadToken) {
         callViewer("setHitHints(${state.hitHintsEnabled})")
+    }
+
+    // 口型同步：互动语音实际播放期间驱动渲染端嘴型张合（页面就绪/重建后重推当前状态）
+    LaunchedEffect(state.speaking, phase, reloadToken) {
+        callViewer("setSpeaking(${state.speaking})")
     }
 
     // 陀螺仪传感器：前台注册、退后台注销（省电）；无传感器设备 start() 静默 no-op

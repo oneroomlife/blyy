@@ -61,4 +61,23 @@ class Live2dHitHintContractTest {
         // 打开开关后同步标记并允许点按，关闭后隐藏
         assertTrue(js.contains("layer.style.display = hitHints.enabled ? '' : 'none'"))
     }
+
+    @Test
+    fun `互动点与游戏内一致：部位判定独立于提示开关且兼容内置触摸区`() {
+        val js = asset("viewer.js")
+        // 关闭提示点只隐藏浮标，不改变点头部触发摸头的判定
+        assertFalse("交互判定不能因提示点关闭而失效", js.contains("if (!hitHints.enabled) return null"))
+        assertTrue(js.contains("HIT_GROUP_PRIORITY"))
+        assertTrue(js.contains("KNOWN_HIT_AREA_RE"))
+        // 旧产物没有 model3 HitAreas 时从 moc3 内置 Touch* drawable 识别
+        assertTrue(js.contains("getDrawableIDs"))
+        assertTrue(js.contains("function collectHitAreaDefs()"))
+        // 每条动作组内多点随机、待机逐圈轮换、原生命名参数别名、口型同步、部件透明度
+        assertTrue(js.contains("function pickMotionIndex(group)"))
+        assertTrue(js.contains("motion.getLoopDuration"))
+        assertTrue(js.contains("setOpacityFromMotion = true"))
+        assertTrue(js.contains("function setupParamAliases(m)"))
+        assertTrue(js.contains("setSpeaking: setSpeaking"))
+        assertTrue(js.contains("PIXI.live2d.CubismEyeBlink.create"))
+    }
 }

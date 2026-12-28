@@ -294,8 +294,12 @@ class Live2dImporter @Inject constructor(
 
             val targetDir = File(library.rootDir(), targetId)
             try {
-                // 替换场景先清空旧目录，保证库内容与导入源完全一致
-                if (targetDir.exists()) targetDir.deleteRecursively()
+                // 替换场景先清空旧目录，保证库内容与导入源完全一致；
+                // 旧缩略图一并删除，避免换模型后仍展示旧皮肤的缓存图
+                if (targetDir.exists()) {
+                    targetDir.deleteRecursively()
+                    library.thumbFileFor(targetId).delete()
+                }
                 targetDir.mkdirs()
                 createdTargets += targetId
 
