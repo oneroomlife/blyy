@@ -27,7 +27,7 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 data class SettingsState(
-    val uiStyle: UiStyle = UiStyle.COMMAND_CENTER,
+    val uiStyle: UiStyle = UiStyle.MIUIX,
     val forceDarkTheme: Boolean = false,
     val autoCheckUpdateEnabled: Boolean = true
 )
@@ -57,7 +57,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     val uiStyle: StateFlow<UiStyle> = settings.uiStyle
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiStyle.COMMAND_CENTER)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiStyle.MIUIX)
 
     val forceDarkTheme: StateFlow<Boolean> = settings.forceDarkTheme
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)

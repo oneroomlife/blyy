@@ -195,7 +195,7 @@ private fun resolveColorScheme(
 @Composable
 fun BlyyTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    uiStyle: UiStyle = UiStyle.COMMAND_CENTER,
+    uiStyle: UiStyle = UiStyle.MIUIX,
     dynamicColor: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
     content: @Composable () -> Unit
 ) {

@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiStyle by playerSettings.uiStyle.collectAsStateWithLifecycle(
-                initialValue = UiStyle.COMMAND_CENTER
+                initialValue = UiStyle.MIUIX
             )
             val miuixAppearanceMode by playerSettings.miuixAppearanceMode.collectAsStateWithLifecycle(
                 initialValue = MiuixAppearanceMode.SYSTEM

@@ -398,8 +398,8 @@ class PlayerSettingsDataStore @Inject constructor(
     val uiStyle: Flow<UiStyle> = safeData.map { prefs ->
         when (prefs[UI_STYLE_KEY]) {
             UiStyle.CLASSIC.name -> UiStyle.CLASSIC
-            UiStyle.MIUIX.name -> UiStyle.MIUIX
-            else -> UiStyle.COMMAND_CENTER
+            UiStyle.COMMAND_CENTER.name -> UiStyle.COMMAND_CENTER
+            else -> UiStyle.MIUIX
         }
     }
 
