@@ -85,6 +85,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -177,6 +178,7 @@ internal fun GameImportStatusBar(
 
 @Composable
 internal fun BundlesTab(
+    topInset: Dp = 0.dp,
     state: GameImportViewModel.State,
     viewModel: GameImportViewModel,
     entries: List<GameBundleEntry>,
@@ -212,7 +214,7 @@ internal fun BundlesTab(
         contentPadding = PaddingValues(
             start = AppSpacing.Screen.Horizontal,
             end = AppSpacing.Screen.Horizontal,
-            top = AppSpacing.Sm,
+            top = topInset + AppSpacing.Sm,
             bottom = AppSpacing.Screen.Bottom + 72.dp
         ),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.Md)
@@ -771,6 +773,7 @@ private fun BundleEntryCard(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun LibraryTab(
+    topInset: Dp = 0.dp,
     state: GameImportViewModel.State,
     viewModel: GameImportViewModel,
     onOpen: (GameAssetInfo) -> Unit,
@@ -826,7 +829,7 @@ internal fun LibraryTab(
         if (selectionMode && selected.isEmpty()) selectionMode = false
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().padding(top = topInset)) {
         KindFilterRow(
             state = state,
             viewModel = viewModel,

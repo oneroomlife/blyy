@@ -67,7 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.azurlane.blyy.ui.components.BlyySkeletonGrid
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyyFormDialog
 import com.azurlane.blyy.ui.components.BlyyPanel
 import com.azurlane.blyy.ui.components.BlyyTopBar
@@ -149,8 +149,8 @@ fun SdResourceGalleryScreen(
         }
     }
 
-    AdaptiveScreenBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
+    BlyyGlassTopBarScaffold(
+        topBar = {
             BlyyTopBar(
                 title = "SD 资源管理",
                 subtitle = "已发现 ${resources.size} 个资源",
@@ -167,85 +167,87 @@ fun SdResourceGalleryScreen(
                             modifier = Modifier.size(20.dp)
                         )
                     }
+                },
+                bottomContent = {
+                    // 搜索栏：置于 GlassTopAppBar bottomContent，随顶栏一起覆盖渐进模糊带
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = AppSpacing.Screen.Horizontal, vertical = AppSpacing.Sm)
+                    ) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = {
+                                Text(
+                                    "搜索资源名称或 ID…",
+                                    style = AppTypography.BodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "清除",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            shape = RoundedCornerShape(AppSpacing.Corner.Md),
+                            textStyle = AppTypography.BodyMedium
+                        )
+                    }
                 }
             )
-
-            // 搜索栏
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = AppSpacing.Screen.Horizontal, vertical = AppSpacing.Sm)
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = {
-                        Text(
-                            "搜索资源名称或 ID…",
-                            style = AppTypography.BodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    ) { padding ->
+        // 内容区：滚动容器从整个头部下方开始，滚动时卡片进入顶栏渐进模糊带
+        Box(modifier = Modifier.fillMaxSize()) {
+            when {
+                isLoading -> SdLoadingState()
+                // 加载失败且无已有数据 → 错误态（提供重试）；有旧数据则继续展示内容
+                loadError != null && resources.isEmpty() ->
+                    SdErrorState(
+                        message = loadError.orEmpty(),
+                        onRetry = { refreshTrigger++ }
+                    )
+                filteredResources.isEmpty() && resources.isEmpty() -> SdEmptyState()
+                filteredResources.isEmpty() -> SdSearchEmptyState(query = searchQuery)
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 110.dp),
+                    contentPadding = PaddingValues(
+                        start = AppSpacing.Screen.Horizontal,
+                        end = AppSpacing.Screen.Horizontal,
+                        top = padding.calculateTopPadding() + AppSpacing.Xs,
+                        bottom = padding.calculateBottomPadding() +
+                            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
+                            AppSpacing.Xxl
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.Gap.CardGrid),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.Gap.CardGrid)
+                ) {
+                    items(filteredResources, key = { it.id }) { resource ->
+                        SdResourceCard(
+                            resource = resource,
+                            isSelected = resource.id == selectedResourceId,
+                            onClick = { onSelectResource(resource.id) },
+                            onLongClick = { previewResource = resource }
                         )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "清除",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    shape = RoundedCornerShape(AppSpacing.Corner.Md),
-                    textStyle = AppTypography.BodyMedium
-                )
-            }
-
-            // 内容区
-            Box(modifier = Modifier.fillMaxSize()) {
-                when {
-                    isLoading -> SdLoadingState()
-                    // 加载失败且无已有数据 → 错误态（提供重试）；有旧数据则继续展示内容
-                    loadError != null && resources.isEmpty() ->
-                        SdErrorState(
-                            message = loadError.orEmpty(),
-                            onRetry = { refreshTrigger++ }
-                        )
-                    filteredResources.isEmpty() && resources.isEmpty() -> SdEmptyState()
-                    filteredResources.isEmpty() -> SdSearchEmptyState(query = searchQuery)
-                    else -> LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 110.dp),
-                        contentPadding = PaddingValues(
-                            start = AppSpacing.Screen.Horizontal,
-                            end = AppSpacing.Screen.Horizontal,
-                            top = AppSpacing.Xs,
-                            bottom = WindowInsets.navigationBars.asPaddingValues()
-                                .calculateBottomPadding() + AppSpacing.Xxl
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.Gap.CardGrid),
-                        verticalArrangement = Arrangement.spacedBy(AppSpacing.Gap.CardGrid)
-                    ) {
-                        items(filteredResources, key = { it.id }) { resource ->
-                            SdResourceCard(
-                                resource = resource,
-                                isSelected = resource.id == selectedResourceId,
-                                onClick = { onSelectResource(resource.id) },
-                                onLongClick = { previewResource = resource }
-                            )
-                        }
                     }
                 }
             }

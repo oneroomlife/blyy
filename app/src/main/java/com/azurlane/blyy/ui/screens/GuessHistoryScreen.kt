@@ -69,7 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.azurlane.blyy.data.model.GuessHistory
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyyConfirmDialog
 import com.azurlane.blyy.ui.components.BlyyFormDialog
 import com.azurlane.blyy.ui.components.BlyySegmentOption
@@ -92,84 +92,87 @@ fun GuessHistoryScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    AdaptiveScreenBackground {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                BlyyTopBar(
-                    title = "历史记录",
-                    subtitle = "查看游戏战绩",
-                    onBackClick = onBack,
-                    actions = {
-                        if (!state.isMultiSelectMode) {
-                            IconButton(onClick = onScoreBoard) {
-                                Icon(
-                                    Icons.Rounded.EmojiEvents,
-                                    contentDescription = "我的成绩榜",
-                                    tint = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-                )
-
-                // 筛选栏
-                BlyySegmentedControl(
-                    options = listOf(
-                        BlyySegmentOption(HistoryFilter.ALL, "全部"),
-                        // 三段玩法共用一条筛选行：用短标签保证 4 段在小屏也不挤压
-                        BlyySegmentOption(HistoryFilter.IMAGE, "看图"),
-                        BlyySegmentOption(HistoryFilter.VOICE, "听音"),
-                        BlyySegmentOption(HistoryFilter.SKILL, "技能")
-                    ),
-                    selected = state.filter,
-                    onSelect = viewModel::setFilter,
-                    modifier = Modifier.padding(
-                        horizontal = AppSpacing.Screen.Horizontal,
-                        vertical = AppSpacing.Sm
-                    )
-                )
-
-                // 内容区：四态渲染（记录来自 Room，无网络错误态）
-                BlyyStateScaffold(
-                    isLoading = state.isLoading,
-                    error = null,
-                    hasContent = state.records.isNotEmpty(),
-                    emptyIcon = Icons.Rounded.History,
-                    emptyTitle = "暂无历史记录",
-                    emptyDescription = "完成一局游戏后，战绩将显示在这里",
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            horizontal = AppSpacing.Screen.Horizontal,
-                            vertical = AppSpacing.Sm
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(AppSpacing.Sm)
-                    ) {
-                        items(items = state.records, key = { it.id }) { record ->
-                            HistoryRecordCard(
-                                record = record,
-                                isSelected = record.id in state.selectedIds,
-                                isMultiSelectMode = state.isMultiSelectMode,
-                                onClick = {
-                                    if (state.isMultiSelectMode) {
-                                        viewModel.toggleSelection(record.id)
-                                    } else {
-                                        viewModel.showDetail(record)
-                                    }
-                                },
-                                onLongClick = {
-                                    if (!state.isMultiSelectMode) {
-                                        viewModel.enterMultiSelectMode()
-                                    }
-                                    viewModel.toggleSelection(record.id)
-                                },
-                                onDelete = { viewModel.deleteRecord(record.id) }
+    BlyyGlassTopBarScaffold(
+        topBar = {
+            BlyyTopBar(
+                title = "历史记录",
+                subtitle = "查看游戏战绩",
+                onBackClick = onBack,
+                actions = {
+                    if (!state.isMultiSelectMode) {
+                        IconButton(onClick = onScoreBoard) {
+                            Icon(
+                                Icons.Rounded.EmojiEvents,
+                                contentDescription = "我的成绩榜",
+                                tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
-                        item { Spacer(modifier = Modifier.height(AppSpacing.Xxl)) }
                     }
+                },
+                bottomContent = {
+                    // 筛选栏进入官方 bottomContent，与标题一起覆盖渐进模糊带
+                    BlyySegmentedControl(
+                        options = listOf(
+                            BlyySegmentOption(HistoryFilter.ALL, "全部"),
+                            // 三段玩法共用一条筛选行：用短标签保证 4 段在小屏也不挤压
+                            BlyySegmentOption(HistoryFilter.IMAGE, "看图"),
+                            BlyySegmentOption(HistoryFilter.VOICE, "听音"),
+                            BlyySegmentOption(HistoryFilter.SKILL, "技能")
+                        ),
+                        selected = state.filter,
+                        onSelect = viewModel::setFilter,
+                        modifier = Modifier.padding(
+                            horizontal = AppSpacing.Screen.Horizontal,
+                            vertical = AppSpacing.Sm
+                        )
+                    )
+                }
+            )
+        }
+    ) { padding ->
+        Box(modifier = Modifier.fillMaxSize()) {
+            // 内容区：四态渲染（记录来自 Room，无网络错误态）
+            BlyyStateScaffold(
+                isLoading = state.isLoading,
+                error = null,
+                hasContent = state.records.isNotEmpty(),
+                emptyIcon = Icons.Rounded.History,
+                emptyTitle = "暂无历史记录",
+                emptyDescription = "完成一局游戏后，战绩将显示在这里",
+                modifier = Modifier.fillMaxSize()
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = AppSpacing.Screen.Horizontal,
+                        end = AppSpacing.Screen.Horizontal,
+                        top = padding.calculateTopPadding() + AppSpacing.Sm,
+                        bottom = AppSpacing.Sm + padding.calculateBottomPadding()
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.Sm)
+                ) {
+                    items(items = state.records, key = { it.id }) { record ->
+                        HistoryRecordCard(
+                            record = record,
+                            isSelected = record.id in state.selectedIds,
+                            isMultiSelectMode = state.isMultiSelectMode,
+                            onClick = {
+                                if (state.isMultiSelectMode) {
+                                    viewModel.toggleSelection(record.id)
+                                } else {
+                                    viewModel.showDetail(record)
+                                }
+                            },
+                            onLongClick = {
+                                if (!state.isMultiSelectMode) {
+                                    viewModel.enterMultiSelectMode()
+                                }
+                                viewModel.toggleSelection(record.id)
+                            },
+                            onDelete = { viewModel.deleteRecord(record.id) }
+                        )
+                    }
+                    item { Spacer(modifier = Modifier.height(AppSpacing.Xxl)) }
                 }
             }
 

@@ -63,7 +63,7 @@ import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import com.azurlane.blyy.R
 import com.azurlane.blyy.data.model.ApiConfig
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyyPanel
 import com.azurlane.blyy.ui.components.BlyyPrimaryButton
 import com.azurlane.blyy.ui.components.BlyyEntrance
@@ -116,14 +116,16 @@ fun JiuxinShipConfigScreen(
     val selectedBorder = primaryColor.copy(alpha = 0.3f)
     val cardRounded = RoundedCornerShape(AppSpacing.Corner.Md)
 
-    AdaptiveScreenBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
+    BlyyGlassTopBarScaffold(
+        topBar = {
             BlyyTopBar(
                 title = "当前舰娘配置",
                 subtitle = "仅影响当前对话，不影响全局设置",
                 onBackClick = onBack
             )
-
+        }
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxSize()) {
             val currentSession = session
             if (currentSession == null) {
                 Box(
@@ -147,9 +149,13 @@ fun JiuxinShipConfigScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = AppSpacing.Lg, vertical = AppSpacing.Md),
+                        .padding(horizontal = AppSpacing.Lg, vertical = AppSpacing.Md)
+                        .padding(bottom = padding.calculateBottomPadding()),
                     verticalArrangement = Arrangement.spacedBy(AppSpacing.Lg)
                 ) {
+                    if (padding.calculateTopPadding() > 0.dp) {
+                        Spacer(modifier = Modifier.height(padding.calculateTopPadding()))
+                    }
                     BlyyPanel(accentColor = primaryColor) {
                         Row(
                             modifier = Modifier.padding(AppSpacing.Md).fillMaxWidth(),

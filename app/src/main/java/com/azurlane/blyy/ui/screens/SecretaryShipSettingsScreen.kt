@@ -23,6 +23,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -86,7 +87,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyyPanel
 import com.azurlane.blyy.ui.components.BlyySectionPanel
 import com.azurlane.blyy.ui.components.BlyySettingsRow
@@ -138,22 +139,28 @@ fun SecretaryShipSettingsScreen(
     /** 切换 SD 小人渲染帧率（30 / 60）回调 */
     onSetSdFrameRate: (Int) -> Unit = {}
 ) {
-    AdaptiveScreenBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
+    BlyyGlassTopBarScaffold(
+        topBar = {
             BlyyTopBar(
                 title = "秘书舰设置",
                 subtitle = if (secretaryState.shipName.isNotEmpty()) secretaryState.shipName else "未选择秘书舰",
                 onBackClick = onBack
             )
-
+        }
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = AppSpacing.Screen.Horizontal)
                     .padding(bottom = AppSpacing.Lg)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = padding.calculateBottomPadding()),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.Gap.Lg)
             ) {
+                if (padding.calculateTopPadding() > 0.dp) {
+                    Spacer(modifier = Modifier.height(padding.calculateTopPadding()))
+                }
                 // 1. SD 小人显示大小 + 皮肤切换
                 //    SD 小人本身已在主界面通过 SecretaryChibiOverlay 悬浮显示，
                 //    此处仅保留滑块用于调整大小，StateFlow 实时驱动主界面小人缩放。

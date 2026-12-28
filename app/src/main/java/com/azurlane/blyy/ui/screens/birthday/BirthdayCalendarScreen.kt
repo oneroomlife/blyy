@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -54,7 +55,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.azurlane.blyy.data.model.Ship
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyyHaptic
 import com.azurlane.blyy.ui.components.BlyyTopBar
 import com.azurlane.blyy.ui.components.rememberBlyyHaptics
@@ -85,14 +86,16 @@ fun BirthdayCalendarScreen(
     val haptic = rememberBlyyHaptics()
     val today = remember { LocalDate.now() }
 
-    AdaptiveScreenBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
+    BlyyGlassTopBarScaffold(
+        topBar = {
             BlyyTopBar(
                 title = "生日日历",
                 subtitle = "舰娘生日一览",
                 onBackClick = onBack
             )
-
+        }
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxSize()) {
             if (state.loading) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.tertiary)
@@ -110,8 +113,9 @@ fun BirthdayCalendarScreen(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = AppSpacing.Screen.Horizontal)
-                    .padding(bottom = AppSpacing.Xl)
+                    .padding(bottom = AppSpacing.Xl + padding.calculateBottomPadding())
             ) {
+                Spacer(modifier = Modifier.height(padding.calculateTopPadding()))
                 if (state.upcoming.isNotEmpty()) {
                     UpcomingBirthdayRow(
                         upcoming = state.upcoming,

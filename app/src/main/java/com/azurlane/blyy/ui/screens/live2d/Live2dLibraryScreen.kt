@@ -11,6 +11,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -74,7 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyyAnimatedEmptyState
 import com.azurlane.blyy.ui.components.BlyyButton
 import com.azurlane.blyy.ui.components.BlyyButtonVariant
@@ -193,8 +194,64 @@ fun Live2dLibraryScreen(
         }
     }
 
-    AdaptiveScreenBackground {
-        Column(Modifier.fillMaxSize()) {
+    // 搜索与状态横幅：Miuix 下进入 GlassTopAppBar.bottomContent，随顶栏一起覆盖渐进模糊带
+    val headerExtras: @Composable () -> Unit = {
+        // 搜索（模型较多时才有意义）
+        if (state.models.size >= 6) {
+            BlyySearchBar(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                modifier = Modifier.padding(
+                    horizontal = AppSpacing.Screen.Horizontal,
+                    vertical = AppSpacing.Sm
+                ),
+                placeholder = "搜索模型名称…",
+                onClear = { searchQuery = "" }
+            )
+        }
+
+        // 导入进行中：进度卡片（替代内容区顶部，进度可见可取消）
+        state.importProgress?.let { progress ->
+            ImportProgressCard(
+                progress = progress,
+                onCancel = { viewModel.onIntent(Live2dIntent.CancelImport) }
+            )
+        }
+
+        // 导入结果横幅
+        state.importResult?.let { result ->
+            ImportResultBanner(
+                result = result,
+                onDismiss = { viewModel.onIntent(Live2dIntent.ConsumeImportResult) }
+            )
+        }
+
+        // 批量删除结果横幅（成功/部分失败；独立于导入结果，语义更准确）
+        state.deleteResultText?.let { text ->
+            DeleteResultBanner(
+                text = text,
+                hasProblem = text.contains("删除失败"),
+                onDismiss = { viewModel.onIntent(Live2dIntent.ConsumeDeleteResult) }
+            )
+        }
+
+        // 无效目录提示（扫描发现但不完整的目录）
+        if (state.invalidDirs.isNotEmpty() && state.importResult == null) {
+            ImportResultBanner(
+                result = Live2dImporter.ImportResult(
+                    imported = emptyList(),
+                    updated = emptyList(),
+                    failed = state.invalidDirs.take(3),
+                    cancelled = false
+                ),
+                onDismiss = null,
+                neutralTitle = "以下目录无法识别为模型"
+            )
+        }
+    }
+
+    BlyyGlassTopBarScaffold(
+        topBar = {
             if (selectionMode) {
                 // 多选模式顶栏：退出 / 已选统计 / 全选 / 删除
                 BlyyTopBar(
@@ -249,7 +306,8 @@ fun Live2dLibraryScreen(
                                 modifier = Modifier.size(21.dp)
                             )
                         }
-                    }
+                    },
+                    bottomContent = headerExtras
                 )
             } else {
                 BlyyTopBar(
@@ -304,63 +362,13 @@ fun Live2dLibraryScreen(
                                 modifier = Modifier.size(22.dp)
                             )
                         }
-                    }
+                    },
+                    bottomContent = headerExtras
                 )
             }
-
-            // 搜索（模型较多时才有意义）
-            if (state.models.size >= 6) {
-                BlyySearchBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    modifier = Modifier.padding(
-                        horizontal = AppSpacing.Screen.Horizontal,
-                        vertical = AppSpacing.Sm
-                    ),
-                    placeholder = "搜索模型名称…",
-                    onClear = { searchQuery = "" }
-                )
-            }
-
-            // 导入进行中：进度卡片（替代内容区顶部，进度可见可取消）
-            state.importProgress?.let { progress ->
-                ImportProgressCard(
-                    progress = progress,
-                    onCancel = { viewModel.onIntent(Live2dIntent.CancelImport) }
-                )
-            }
-
-            // 导入结果横幅
-            state.importResult?.let { result ->
-                ImportResultBanner(
-                    result = result,
-                    onDismiss = { viewModel.onIntent(Live2dIntent.ConsumeImportResult) }
-                )
-            }
-
-            // 批量删除结果横幅（成功/部分失败；独立于导入结果，语义更准确）
-            state.deleteResultText?.let { text ->
-                DeleteResultBanner(
-                    text = text,
-                    hasProblem = text.contains("删除失败"),
-                    onDismiss = { viewModel.onIntent(Live2dIntent.ConsumeDeleteResult) }
-                )
-            }
-
-            // 无效目录提示（扫描发现但不完整的目录）
-            if (state.invalidDirs.isNotEmpty() && state.importResult == null) {
-                ImportResultBanner(
-                    result = Live2dImporter.ImportResult(
-                        imported = emptyList(),
-                        updated = emptyList(),
-                        failed = state.invalidDirs.take(3),
-                        cancelled = false
-                    ),
-                    onDismiss = null,
-                    neutralTitle = "以下目录无法识别为模型"
-                )
-            }
-
+        }
+    ) { padding ->
+        Column(Modifier.fillMaxSize()) {
             when {
                 // 加载态
                 state.loading && state.models.isEmpty() -> {
@@ -415,9 +423,11 @@ fun Live2dLibraryScreen(
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            horizontal = AppSpacing.Screen.Horizontal,
-                            vertical = AppSpacing.Sm
+                        contentPadding = PaddingValues(
+                            start = AppSpacing.Screen.Horizontal,
+                            end = AppSpacing.Screen.Horizontal,
+                            top = padding.calculateTopPadding() + AppSpacing.Sm,
+                            bottom = padding.calculateBottomPadding() + AppSpacing.Sm
                         ),
                         horizontalArrangement = Arrangement.spacedBy(AppSpacing.Md),
                         verticalArrangement = Arrangement.spacedBy(AppSpacing.Md)

@@ -19,6 +19,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -94,6 +95,7 @@ import com.azurlane.blyy.ui.miuix.MiuixListItem
 import com.azurlane.blyy.ui.miuix.MiuixLoadingState
 import com.azurlane.blyy.ui.miuix.MiuixPanel
 import com.azurlane.blyy.ui.miuix.MiuixPrimaryButton
+import com.azurlane.blyy.ui.miuix.MiuixGlassScreenScaffold
 import com.azurlane.blyy.ui.miuix.MiuixScreenBackground
 import com.azurlane.blyy.ui.miuix.MiuixSecondaryButton
 import com.azurlane.blyy.ui.miuix.MiuixSectionPanel
@@ -122,6 +124,33 @@ fun AdaptiveScreenBackground(
                 .background(MaterialTheme.colorScheme.surfaceContainer),
             content = { content() }
         )
+    }
+}
+
+/**
+ * 标准顶栏页面骨架（Miuix 渐进模糊统一入口）。
+ *
+ * - Miuix：走 [MiuixGlassScreenScaffold]——内容先录制进局部 backdrop，顶栏是覆盖层并使用
+ *   官方 GlassTopAppBar 的渐进模糊带；content 收到含实测顶栏高度的 PaddingValues，
+ *   应作为滚动容器 contentPadding 或滚动内容首部 Spacer 消费，内容滚动时才能进入模糊带。
+ * - 旧两套主题：保持原 `AdaptiveScreenBackground + Column(topBar, content)` 结构，
+ *   padding 为 0，不改变旧主题布局与视觉。
+ */
+@Composable
+fun BlyyGlassTopBarScaffold(
+    modifier: Modifier = Modifier,
+    topBar: @Composable () -> Unit,
+    content: @Composable (PaddingValues) -> Unit
+) {
+    if (isMiuixUi()) {
+        MiuixGlassScreenScaffold(modifier = modifier, topBar = topBar, content = content)
+    } else {
+        AdaptiveScreenBackground(modifier = modifier) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                topBar()
+                content(PaddingValues(0.dp))
+            }
+        }
     }
 }
 
@@ -181,7 +210,13 @@ fun BlyyTopBar(
     subtitle: String? = null,
     onMenuClick: (() -> Unit)? = null,
     onBackClick: (() -> Unit)? = null,
-    actions: @Composable RowScope.() -> Unit = {}
+    actions: @Composable RowScope.() -> Unit = {},
+    /**
+     * 顶栏底部附属内容（搜索栏/筛选条/标签行等）。
+     * Miuix 玻璃顶栏下会进入官方 GlassTopAppBar.bottomContent，与标题一起被渐进模糊带覆盖，
+     * 页面内容从整个头部下方滚入；旧两套主题则按原顺序渲染在顶栏正下方。
+     */
+    bottomContent: (@Composable () -> Unit)? = null
 ) {
     if (isMiuixUi()) {
         MiuixTopBar(
@@ -190,19 +225,34 @@ fun BlyyTopBar(
             subtitle = subtitle,
             onMenuClick = onMenuClick,
             onBackClick = onBackClick,
-            actions = actions
+            actions = actions,
+            bottomContent = { bottomContent?.invoke() }
         )
         return
     }
     if (!LocalUiStyle.current.isCommandCenter()) {
-        ClassicTopBar(
-            title = title,
-            modifier = modifier,
-            subtitle = subtitle,
-            onMenuClick = onMenuClick,
-            onBackClick = onBackClick,
-            actions = actions
-        )
+        if (bottomContent == null) {
+            ClassicTopBar(
+                title = title,
+                modifier = modifier,
+                subtitle = subtitle,
+                onMenuClick = onMenuClick,
+                onBackClick = onBackClick,
+                actions = actions
+            )
+        } else {
+            Column(modifier = modifier.fillMaxWidth()) {
+                ClassicTopBar(
+                    title = title,
+                    modifier = Modifier.fillMaxWidth(),
+                    subtitle = subtitle,
+                    onMenuClick = onMenuClick,
+                    onBackClick = onBackClick,
+                    actions = actions
+                )
+                bottomContent()
+            }
+        }
         return
     }
 
@@ -286,6 +336,7 @@ fun BlyyTopBar(
                     )
                 )
         )
+        bottomContent?.invoke()
     }
 }
 

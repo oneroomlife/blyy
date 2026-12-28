@@ -65,7 +65,7 @@ import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyyHaptic
 import com.azurlane.blyy.ui.components.rememberBlyyHaptics
 import com.azurlane.blyy.ui.components.BlyyChip
@@ -116,44 +116,47 @@ fun AboutScreen(
     val context = LocalContext.current
     val haptic = rememberBlyyHaptics()
 
-    AdaptiveScreenBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
+    BlyyGlassTopBarScaffold(
+        topBar = {
             BlyyTopBar(
                 title = "关于",
                 subtitle = "碧蓝语音 BLYY",
                 onBackClick = onBack
             )
+        }
+    ) { padding ->
+        // 滚动容器消费顶栏实测高度：首屏内容从顶栏下方开始，滚动时内容进入渐进模糊带。
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(AppSpacing.Screen.Horizontal),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.Gap.Section)
+        ) {
+            Spacer(modifier = Modifier.height(padding.calculateTopPadding()))
 
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(AppSpacing.Screen.Horizontal),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.Gap.Section)
-            ) {
-                AppHeaderSection(currentVersion = viewModel.getVersionName())
+            AppHeaderSection(currentVersion = viewModel.getVersionName())
 
-                AppInfoSection()
+            AppInfoSection()
 
-                OpenSourceSection(context = context)
+            OpenSourceSection(context = context)
 
-                LegalSection(context = context)
+            LegalSection(context = context)
 
-                DisclaimerSection(context = context)
+            DisclaimerSection(context = context)
 
-                UpdateChannelSection(
-                    selectedChannel = state.selectedChannel,
-                    onChannelSelected = { viewModel.onIntent(AboutIntent.SelectChannel(it)) }
-                )
+            UpdateChannelSection(
+                selectedChannel = state.selectedChannel,
+                onChannelSelected = { viewModel.onIntent(AboutIntent.SelectChannel(it)) }
+            )
 
-                CheckUpdateSection(
-                    state = state,
-                    onCheckUpdate = { viewModel.onIntent(AboutIntent.CheckUpdate) },
-                    context = context
-                )
+            CheckUpdateSection(
+                state = state,
+                onCheckUpdate = { viewModel.onIntent(AboutIntent.CheckUpdate) },
+                context = context
+            )
 
-                Spacer(modifier = Modifier.height(AppSpacing.Xl))
-            }
+            Spacer(modifier = Modifier.height(AppSpacing.Xl + padding.calculateBottomPadding()))
         }
     }
 }

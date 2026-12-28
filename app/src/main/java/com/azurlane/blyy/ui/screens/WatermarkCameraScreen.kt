@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -56,14 +57,19 @@ import androidx.core.content.FileProvider
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.azurlane.blyy.ui.components.BlyyPrimaryButton
+import com.azurlane.blyy.ui.components.BlyyTopBar
 import com.azurlane.blyy.ui.components.WatermarkAssetImage
 import com.azurlane.blyy.ui.components.WatermarkPickerRow
+import com.azurlane.blyy.ui.miuix.MiuixGlassScreenScaffold
+import com.azurlane.blyy.ui.miuix.isMiuixUi
 import com.azurlane.blyy.ui.theme.AppSpacing
 import com.azurlane.blyy.ui.theme.AppTypography
 import com.azurlane.blyy.util.WatermarkAssets
 import com.azurlane.blyy.viewmodel.WatermarkCameraViewModel
 import com.azurlane.blyy.ui.components.rememberBlyyHaptics
 import com.azurlane.blyy.ui.components.BlyyHaptic
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.darkColorScheme
 import java.io.File
 
 /**
@@ -155,11 +161,13 @@ fun WatermarkCameraScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-    ) {
+    val pickFromGallery = {
+        pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
+    // 页面主体（取景预览 / 快门 / 图库 / 水印入口）：Miuix 与旧主题共用同一套深色沉浸内容，
+    // 仅返回按钮宿主不同——Miuix 并入玻璃顶栏，旧主题保留左上角悬浮圆钮。
+    val cameraBody: @Composable (showFloatingBack: Boolean) -> Unit = { showFloatingBack ->
         when {
             // 可用性检测完成前统一 loading，避免引导页误闪
             !state.cameraChecked -> Box(
@@ -168,17 +176,47 @@ fun WatermarkCameraScreen(
             ) { CircularProgressIndicator(color = MaterialTheme.colorScheme.primary) }
 
             !state.cameraAvailable -> CameraUnavailableGuide(
-                onPickFromGallery = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                showFloatingBack = showFloatingBack,
+                onPickFromGallery = pickFromGallery,
                 onBack = onBack
             )
             else -> CameraContent(
                 state = state,
                 haptic = haptic,
+                showFloatingBack = showFloatingBack,
                 onBack = onBack,
                 onShutter = ::launchSystemCamera,
                 onSelectWatermark = { viewModel.selectWatermark(it) },
-                onPickFromGallery = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                onPickFromGallery = pickFromGallery
             )
+        }
+    }
+
+    if (isMiuixUi()) {
+        // Miuix：保留纯黑沉浸取景底色，顶栏走官方 GlassTopAppBar 渐进玻璃带；
+        // 固定暗色 Miuix 配色，保证标题/返回按钮在黑底上可读。
+        MiuixGlassScreenScaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Black,
+            topBar = {
+                MiuixTheme(colors = darkColorScheme()) {
+                    BlyyTopBar(
+                        title = "水印相机",
+                        subtitle = "使用系统相机拍摄 · 或从图库选择照片",
+                        onBackClick = onBack
+                    )
+                }
+            }
+        ) {
+            cameraBody(false)
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            cameraBody(true)
         }
     }
 }
@@ -190,6 +228,7 @@ fun WatermarkCameraScreen(
 private fun CameraContent(
     state: WatermarkCameraViewModel.CameraUiState,
     haptic: (BlyyHaptic) -> Unit,
+    showFloatingBack: Boolean,
     onBack: () -> Unit,
     onShutter: () -> Unit,
     onSelectWatermark: (String?) -> Unit,
@@ -249,16 +288,18 @@ private fun CameraContent(
             }
         }
 
-        // ── 顶部控制 ──
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = AppSpacing.Md, vertical = AppSpacing.Sm),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            FloatingControl(icon = Icons.AutoMirrored.Filled.ArrowBack, contentDesc = "返回", onClick = onBack)
+        // ── 顶部控制（Miuix 下返回已并入玻璃顶栏，仅旧主题保留悬浮圆钮） ──
+        if (showFloatingBack) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = AppSpacing.Md, vertical = AppSpacing.Sm),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FloatingControl(icon = Icons.AutoMirrored.Filled.ArrowBack, contentDesc = "返回", onClick = onBack)
+            }
         }
 
         // ── 底部操作栏：图库 / 快门 / 水印 ──
@@ -415,11 +456,14 @@ private fun ShutterButton(
 /** 无相机设备引导 */
 @Composable
 private fun CameraUnavailableGuide(
+    showFloatingBack: Boolean,
     onPickFromGallery: () -> Unit,
     onBack: () -> Unit
 ) {
     Box(Modifier.fillMaxSize()) {
-        IconButtonCircle(onClick = onBack, modifier = Modifier.align(Alignment.TopStart))
+        if (showFloatingBack) {
+            IconButtonCircle(onClick = onBack, modifier = Modifier.align(Alignment.TopStart))
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()

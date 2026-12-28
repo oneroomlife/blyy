@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.AudioAttributes
@@ -76,7 +77,7 @@ import coil.request.ImageRequest
 import com.azurlane.blyy.data.model.StudentGalleryImage
 import com.azurlane.blyy.data.model.StudentGalleryTab
 import com.azurlane.blyy.data.model.StudentGalleryVideo
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyyEmptyState
 import com.azurlane.blyy.ui.components.BlyyErrorState
 import com.azurlane.blyy.ui.components.BlyySkeletonGrid
@@ -260,22 +261,39 @@ fun StudentGalleryScreen(
         }
     }
 
+    val showTabs = !state.isLoading && state.error == null && gallery != null && tabs.isNotEmpty()
     Box(modifier = Modifier.fillMaxSize()) {
-        AdaptiveScreenBackground(modifier = Modifier.fillMaxSize()) {}
-
-        Column(modifier = Modifier.fillMaxSize()) {
-            BlyyTopBar(
-                title = studentName,
-                subtitle = subtitle,
-                onBackClick = onBack
-            )
-
+        BlyyGlassTopBarScaffold(
+            modifier = Modifier.fillMaxSize(),
+            topBar = {
+                BlyyTopBar(
+                    title = studentName,
+                    subtitle = subtitle,
+                    onBackClick = onBack,
+                    // 标签切换行进入 GlassTopAppBar.bottomContent，随顶栏一起覆盖渐进模糊带
+                    bottomContent = if (showTabs) {
+                        {
+                            GalleryTabSwitcher(
+                                tabs = tabs,
+                                selectedTabIndex = selectedTabIndex,
+                                onTabSelected = { index ->
+                                    hapticFeedback(BlyyHaptic.Tick)
+                                    viewModel.selectTab(index)
+                                }
+                            )
+                        }
+                    } else null
+                )
+            }
+        ) { padding ->
             when {
                 state.isLoading -> {
                     Box(modifier = Modifier.fillMaxSize()) {
                         BlyySkeletonGrid(
                             minSize = 110.dp,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = padding.calculateTopPadding()),
                             itemCount = 12
                         )
                     }
@@ -285,7 +303,8 @@ fun StudentGalleryScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(AppSpacing.Lg),
+                            .padding(AppSpacing.Lg)
+                            .padding(top = padding.calculateTopPadding()),
                         contentAlignment = Alignment.Center
                     ) {
                         BlyyErrorState(
@@ -297,7 +316,9 @@ fun StudentGalleryScreen(
 
                 gallery == null || tabs.isEmpty() -> {
                     Box(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = padding.calculateTopPadding()),
                         contentAlignment = Alignment.Center
                     ) {
                         BlyyEmptyState(
@@ -311,15 +332,6 @@ fun StudentGalleryScreen(
                 }
 
                 else -> {
-                    GalleryTabSwitcher(
-                        tabs = tabs,
-                        selectedTabIndex = selectedTabIndex,
-                        onTabSelected = { index ->
-                            hapticFeedback(BlyyHaptic.Tick)
-                            viewModel.selectTab(index)
-                        }
-                    )
-
                     AnimatedContent(
                         targetState = selectedTabIndex,
                         modifier = Modifier.fillMaxSize(),
@@ -353,6 +365,8 @@ fun StudentGalleryScreen(
                             VideoTabContent(
                                 tab = tab,
                                 modifier = Modifier.fillMaxSize(),
+                                topInset = padding.calculateTopPadding(),
+                                bottomInset = padding.calculateBottomPadding(),
                                 onVideoClick = { video ->
                                     hapticFeedback(BlyyHaptic.Tick)
                                     playingVideo = video
@@ -370,6 +384,8 @@ fun StudentGalleryScreen(
                                 tab = tab,
                                 columnCount = columnCount,
                                 isEmoji = isEmoji,
+                                topInset = padding.calculateTopPadding(),
+                                bottomInset = padding.calculateBottomPadding(),
                                 onImageClick = { image ->
                                     hapticFeedback(BlyyHaptic.Tick)
                                     viewerImageUrl = image.url
@@ -577,6 +593,8 @@ private fun ImageGridContent(
     tab: StudentGalleryTab,
     columnCount: Int,
     isEmoji: Boolean,
+    topInset: Dp = 0.dp,
+    bottomInset: Dp = 0.dp,
     onImageClick: (StudentGalleryImage) -> Unit,
     onImageLongClick: (StudentGalleryImage) -> Unit
 ) {
@@ -588,8 +606,10 @@ private fun ImageGridContent(
         columns = GridCells.Fixed(columnCount),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            horizontal = AppSpacing.Screen.Horizontal,
-            vertical = AppSpacing.Md
+            start = AppSpacing.Screen.Horizontal,
+            end = AppSpacing.Screen.Horizontal,
+            top = topInset + AppSpacing.Md,
+            bottom = bottomInset + AppSpacing.Md
         ),
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.Gap.CardGrid),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.Gap.CardGrid)
@@ -752,6 +772,8 @@ private fun GalleryImageItem(
 private fun VideoTabContent(
     tab: StudentGalleryTab,
     modifier: Modifier = Modifier,
+    topInset: Dp = 0.dp,
+    bottomInset: Dp = 0.dp,
     onVideoClick: (StudentGalleryVideo) -> Unit
 ) {
     val isDark = LocalIsDark.current
@@ -761,8 +783,10 @@ private fun VideoTabContent(
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(
-            horizontal = AppSpacing.Screen.Horizontal,
-            vertical = AppSpacing.Md
+            start = AppSpacing.Screen.Horizontal,
+            end = AppSpacing.Screen.Horizontal,
+            top = topInset + AppSpacing.Md,
+            bottom = bottomInset + AppSpacing.Md
         ),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.Gap.Lg)
     ) {

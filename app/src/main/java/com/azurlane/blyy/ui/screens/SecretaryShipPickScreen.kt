@@ -47,7 +47,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.azurlane.blyy.data.model.Ship
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyyBottomSheet
 import com.azurlane.blyy.ui.components.BlyyTopBar
 import com.azurlane.blyy.ui.components.ShipCard
@@ -118,52 +118,55 @@ private fun SecretaryShipPickScreen(
     
     val hasActiveFilters = selectedFaction != "全部" || selectedType != "全部" || selectedRarity != "全部"
     
-    AdaptiveScreenBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
+    BlyyGlassTopBarScaffold(
+        topBar = {
             BlyyTopBar(
                 title = title,
                 subtitle = if (ships.isNotEmpty()) "共 ${ships.size} 位可选" else null,
-                onBackClick = onBack
-            )
+                onBackClick = onBack,
+                bottomContent = {
+                    SearchAndFilterBar(
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = { searchQuery = it },
+                        onFilterClick = { showFilterSheet = true },
+                        hasActiveFilters = hasActiveFilters
+                    )
 
-            SearchAndFilterBar(
-            searchQuery = searchQuery,
-            onSearchQueryChange = { searchQuery = it },
-            onFilterClick = { showFilterSheet = true },
-            hasActiveFilters = hasActiveFilters
-        )
-        
-        if (filteredShips.size != ships.size) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = AppSpacing.Screen.Horizontal),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "找到 ${filteredShips.size} 艘舰娘",
-                    style = AppTypography.BodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                if (hasActiveFilters) {
-                    TextButton(onClick = {
-                        selectedFaction = "全部"
-                        selectedType = "全部"
-                        selectedRarity = "全部"
-                    }) {
-                        Text("清除筛选", style = AppTypography.BodySmall)
+                    if (filteredShips.size != ships.size) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = AppSpacing.Screen.Horizontal),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "找到 ${filteredShips.size} 艘舰娘",
+                                style = AppTypography.BodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            if (hasActiveFilters) {
+                                TextButton(onClick = {
+                                    selectedFaction = "全部"
+                                    selectedType = "全部"
+                                    selectedRarity = "全部"
+                                }) {
+                                    Text("清除筛选", style = AppTypography.BodySmall)
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(AppSpacing.Xs))
                     }
                 }
-            }
-            Spacer(modifier = Modifier.height(AppSpacing.Xs))
+            )
         }
-
+    ) { padding ->
         if (filteredShips.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(AppSpacing.Lg),
+                    .padding(AppSpacing.Lg)
+                    .padding(top = padding.calculateTopPadding()),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -175,7 +178,12 @@ private fun SecretaryShipPickScreen(
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = AppSpacing.Card.MinWidth),
-                contentPadding = PaddingValues(AppSpacing.Screen.Horizontal),
+                contentPadding = PaddingValues(
+                    start = AppSpacing.Screen.Horizontal,
+                    end = AppSpacing.Screen.Horizontal,
+                    top = padding.calculateTopPadding() + AppSpacing.Xs,
+                    bottom = padding.calculateBottomPadding() + AppSpacing.Screen.Horizontal
+                ),
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.Gap.CardGrid),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.Gap.CardGrid),
                 modifier = Modifier.fillMaxSize()
@@ -193,7 +201,6 @@ private fun SecretaryShipPickScreen(
                     )
                 }
             }
-        }
         }
     }
     

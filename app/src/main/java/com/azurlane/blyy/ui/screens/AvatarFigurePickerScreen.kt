@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyyEmptyState
 import com.azurlane.blyy.ui.components.BlyyErrorState
 import com.azurlane.blyy.ui.components.BlyyHaptic
@@ -71,14 +71,16 @@ fun AvatarFigurePickerScreen(
         if (state.gallery?.shipName != shipName) viewModel.loadGallery(shipName)
     }
 
-    AdaptiveScreenBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
+    BlyyGlassTopBarScaffold(
+        topBar = {
             BlyyTopBar(
                 title = "选择立绘",
                 subtitle = "选择 ${shipName} 的立绘进入裁切",
                 onBackClick = onBack
             )
-
+        }
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxSize()) {
             val illustrations = state.gallery?.illustrations ?: emptyList()
             when {
                 state.isLoading -> {
@@ -111,8 +113,8 @@ fun AvatarFigurePickerScreen(
                         contentPadding = PaddingValues(
                             start = AppSpacing.Screen.Horizontal,
                             end = AppSpacing.Screen.Horizontal,
-                            top = AppSpacing.Lg,
-                            bottom = AppSpacing.Xxl
+                            top = padding.calculateTopPadding() + AppSpacing.Lg,
+                            bottom = AppSpacing.Xxl + padding.calculateBottomPadding()
                         ),
                         horizontalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
                         verticalArrangement = Arrangement.spacedBy(AppSpacing.Sm),

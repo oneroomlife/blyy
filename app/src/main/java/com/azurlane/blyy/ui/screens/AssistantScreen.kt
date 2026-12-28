@@ -54,7 +54,7 @@ import com.azurlane.blyy.data.model.UserDetailData
 import com.azurlane.blyy.domain.BuildFilterResult
 import com.azurlane.blyy.domain.BuildFilterSelection
 import com.azurlane.blyy.domain.BuildRarityFilter
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyyChip
 import com.azurlane.blyy.ui.components.BlyyErrorState
 import com.azurlane.blyy.ui.components.BlyyLoadingState
@@ -107,21 +107,24 @@ fun AssistantScreen(
 
     val canQuery = defaultUid.isNotBlank() && defaultServer.isNotBlank()
 
-    AdaptiveScreenBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
+    BlyyGlassTopBarScaffold(
+        topBar = {
             BlyyTopBar(
                 title = "碧蓝航线助手",
                 subtitle = "指挥官数据查询",
                 onBackClick = onBack
             )
-
+        }
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(AppSpacing.Screen.Horizontal),
+                    .padding(AppSpacing.Screen.Horizontal)
+                    .padding(bottom = padding.calculateBottomPadding()),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.Gap.Md)
             ) {
-                Spacer(modifier = Modifier.height(AppSpacing.Sm))
+                Spacer(modifier = Modifier.height(padding.calculateTopPadding() + AppSpacing.Sm))
 
                 // ── UID/服务器未配置提示 ──
                 if (!canQuery) {

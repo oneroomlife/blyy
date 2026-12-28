@@ -42,7 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyyConfirmDialog
 import com.azurlane.blyy.ui.components.BlyyHaptic
 import com.azurlane.blyy.ui.components.BlyyTopBar
@@ -175,8 +175,8 @@ private fun ModernGuessSkillContent(
     // 共享技能校验中：提交按钮锁住，避免同一题被重复判定
     val canSubmit = !answered && !state.isChecking
 
-    AdaptiveScreenBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
+    BlyyGlassTopBarScaffold(
+        topBar = {
             GuessTopBar(
                 title = "技能识舰娘",
                 subtitle = "看技能图标，猜出舰娘",
@@ -184,15 +184,21 @@ private fun ModernGuessSkillContent(
                 onBack = onBack,
                 onHistory = onHistory
             )
-
+        }
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = AppSpacing.Lg)
-                    .verticalScroll(scrollState),
+                    .verticalScroll(scrollState)
+                    .padding(bottom = padding.calculateBottomPadding()),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.Md),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                if (padding.calculateTopPadding() > 0.dp) {
+                    Spacer(modifier = Modifier.height(padding.calculateTopPadding()))
+                }
                 GuessDifficultySelector(
                     current = state.skillDifficulty,
                     options = listOf(

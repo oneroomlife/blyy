@@ -93,7 +93,7 @@ import com.azurlane.blyy.data.model.ApiConfig
 import com.azurlane.blyy.data.model.JiuxinPreset
 import com.azurlane.blyy.data.model.PersonaConfig
 import com.azurlane.blyy.data.model.Ship
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyyBottomSheet
 import com.azurlane.blyy.ui.components.BlyyConfirmDialog
 import com.azurlane.blyy.ui.components.BlyyFormDialog
@@ -200,8 +200,8 @@ fun JiuxinConfigScreen(
         viewModel.fetchModels()
     }
 
-    AdaptiveScreenBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
+    BlyyGlassTopBarScaffold(
+        topBar = {
             // 顶栏：在分区详情页显示返回按钮，主菜单显示原始返回
             BlyyTopBar(
                 title = activeSection?.title ?: "啾信配置",
@@ -210,7 +210,10 @@ fun JiuxinConfigScreen(
                     if (activeSection != null) activeSection = null else onBack()
                 }
             )
-
+        }
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxSize()) {
+            val topInset = padding.calculateTopPadding()
             val section = activeSection
             if (section == null) {
                 // ── 主菜单：分区卡片列表 ──
@@ -222,12 +225,14 @@ fun JiuxinConfigScreen(
                     isPersonaReady = jiuxinName.isNotBlank() || systemPrompt.isNotBlank(),
                     voiceEnabled = voiceEnabled,
                     stickersEnabled = stickersEnabled,
-                    onSectionClick = { activeSection = it }
+                    onSectionClick = { activeSection = it },
+                    topInset = topInset
                 )
             } else {
                 // ── 分区详情页 ──
                 when (section) {
                     ConfigSection.PRESETS -> PresetsSection(
+                        topInset = topInset,
                         presets = presets,
                         jiuxinName = jiuxinName,
                         selectedModel = selectedModel,
@@ -251,6 +256,7 @@ fun JiuxinConfigScreen(
                         onDeletePreset = { showDeletePresetConfirm = it }
                     )
                     ConfigSection.API -> ApiSection(
+                        topInset = topInset,
                         apiUrl = apiUrl,
                         apiKey = apiKey,
                         selectedModel = selectedModel,
@@ -286,6 +292,7 @@ fun JiuxinConfigScreen(
                         onDeleteApiConfig = { showDeleteApiConfigConfirm = it }
                     )
                     ConfigSection.PERSONA -> PersonaSection(
+                        topInset = topInset,
                         avatarUrl = avatarUrl,
                         jiuxinName = jiuxinName,
                         systemPrompt = systemPrompt,

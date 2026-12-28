@@ -61,7 +61,7 @@ import coil.Coil
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Size
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyyPrimaryButton
 import com.azurlane.blyy.ui.components.BlyySecondaryButton
 import com.azurlane.blyy.ui.components.BlyyTopBar
@@ -143,18 +143,21 @@ fun AvatarCropScreen(
     val srcDims = (sourceState as? CropSourceState.Ready)?.let { it.srcW to it.srcH }
     val boxReady = boxSize.width > 0 && boxSize.height > 0 && srcDims != null
 
-    AdaptiveScreenBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
+    BlyyGlassTopBarScaffold(
+        topBar = {
             BlyyTopBar(
                 title = "裁剪头像",
                 subtitle = if (label.isNotBlank()) "$shipName · $label" else shipName,
                 onBackClick = onBack
             )
-
+        }
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = AppSpacing.Screen.Horizontal),
+                    .padding(horizontal = AppSpacing.Screen.Horizontal)
+                    .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.Lg),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {

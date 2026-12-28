@@ -84,6 +84,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModelStoreOwner
@@ -169,6 +170,7 @@ internal fun AccentColorRole.toColor(): Color = when (this) {
  */
 @Composable
 internal fun ConfigMainMenu(
+    topInset: Dp = 0.dp,
     presets: List<JiuxinPreset>,
     apiConfigs: List<ApiConfig>,
     personaConfigs: List<PersonaConfig>,
@@ -185,7 +187,7 @@ internal fun ConfigMainMenu(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.Md)
     ) {
-        Spacer(modifier = Modifier.height(AppSpacing.Sm))
+        Spacer(modifier = Modifier.height(topInset + AppSpacing.Sm))
 
         // 顶部概览卡片
         BlyyPanel(accentColor = MaterialTheme.colorScheme.primary) {
@@ -351,6 +353,7 @@ internal fun ConfigSectionCard(
 
 @Composable
 internal fun PresetsSection(
+    topInset: Dp = 0.dp,
     presets: List<JiuxinPreset>,
     jiuxinName: String,
     selectedModel: String,
@@ -369,7 +372,7 @@ internal fun PresetsSection(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.Md)
     ) {
-        Spacer(modifier = Modifier.height(AppSpacing.Sm))
+        Spacer(modifier = Modifier.height(topInset + AppSpacing.Sm))
 
         BlyyEntrance(index = 0) {
         BlyySectionPanel(
@@ -459,6 +462,7 @@ internal fun PresetsSection(
 
 @Composable
 internal fun ApiSection(
+    topInset: Dp = 0.dp,
     apiUrl: String,
     apiKey: String,
     selectedModel: String,
@@ -489,7 +493,7 @@ internal fun ApiSection(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.Md)
     ) {
-        Spacer(modifier = Modifier.height(AppSpacing.Sm))
+        Spacer(modifier = Modifier.height(topInset + AppSpacing.Sm))
 
         BlyyEntrance(index = 1) {
         BlyySectionPanel(title = "当前 API 配置", icon = Icons.Rounded.Key, accentColor = MaterialTheme.colorScheme.primary) {
@@ -703,6 +707,7 @@ internal fun ApiSection(
 
 @Composable
 internal fun PersonaSection(
+    topInset: Dp = 0.dp,
     avatarUrl: String,
     jiuxinName: String,
     systemPrompt: String,
@@ -741,7 +746,7 @@ internal fun PersonaSection(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.Md)
     ) {
-        Spacer(modifier = Modifier.height(AppSpacing.Sm))
+        Spacer(modifier = Modifier.height(topInset + AppSpacing.Sm))
 
         BlyyEntrance(index = 3) {
         BlyySectionPanel(title = "当前舰娘人格", icon = Icons.Rounded.Psychology, accentColor = MaterialTheme.colorScheme.secondary) {

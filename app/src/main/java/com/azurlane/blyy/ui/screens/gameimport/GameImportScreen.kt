@@ -51,6 +51,10 @@ import com.azurlane.blyy.ui.miuix.BlyyOutlinedTextField as OutlinedTextField
 import com.azurlane.blyy.ui.miuix.BlyySurface as Surface
 import com.azurlane.blyy.ui.miuix.BlyyText as Text
 import com.azurlane.blyy.ui.miuix.BlyyTextButton as TextButton
+import com.azurlane.blyy.ui.miuix.LocalMiuixTopBarBackdrop
+import com.azurlane.blyy.ui.miuix.MiuixGlassScreenScaffold
+import com.azurlane.blyy.ui.miuix.MiuixProgressiveGlassTabs
+import com.azurlane.blyy.ui.miuix.isMiuixUi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,6 +76,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -104,6 +109,8 @@ import com.azurlane.blyy.util.gameimport.ShellState
 import com.azurlane.blyy.viewmodel.GameImportIntent
 import com.azurlane.blyy.viewmodel.GameImportTab
 import com.azurlane.blyy.viewmodel.GameImportViewModel
+import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import kotlinx.coroutines.delay
 
 /**
@@ -247,104 +254,186 @@ fun GameImportScreen(
         )
     }
 
-    GaussianBlurBackdrop(
-        source = backdropSource,
-        fallbackBrush = backdropFallback,
-        scrimBrush = backdropScrim,
-        imageAlpha = 0.97f,
-        modifier = Modifier.fillMaxSize()
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            BlyyTopBar(
-                title = "游戏资源导入",
-                subtitle = if (state.entries.isEmpty()) {
-                    "支持 Live2D / SD 小人 / 动态皮肤 / 静态立绘"
-                } else {
-                    "${state.importedCount}/${state.entries.size} 已导入 · 库内 ${state.totalAssets} 个资源"
+    val tabBody: @Composable (Dp) -> Unit = { topInset ->
+        when (state.tab) {
+            GameImportTab.BUNDLES -> BundlesTab(
+                topInset = topInset,
+                state = state,
+                viewModel = viewModel,
+                entries = filteredEntries,
+                searchQuery = searchQuery,
+                onSearchChange = { searchQuery = it },
+                onImport = { entry -> viewModel.onIntent(GameImportIntent.ImportEntry(entry)) },
+                onImportAll = { paths ->
+                    viewModel.onIntent(GameImportIntent.ImportPending(paths))
                 },
-                onBackClick = onBack,
-                actions = {
-                    IconButton(
-                        onClick = { viewModel.onIntent(GameImportIntent.Scan) },
-                        enabled = !state.busy
-                    ) {
-                        Icon(
-                            Icons.Rounded.Refresh,
-                            contentDescription = "重新扫描",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
+                onOpen = { entry ->
+                    val name = viewModel.displayNameOfEntry(entry)
+                    if (entry.kind == GameAssetKind.LIVE2D) onOpenLive2d(entry.assetId, name)
+                    else {
+                        val cached = state.assets[entry.kind]
+                            ?.firstOrNull { it.id == entry.assetId }
+                        if (cached != null) openImportedAsset(cached, name)
+                        else onOpenAsset(entry.kind, entry.assetId, name)
                     }
+                },
+                onSetSecretary = { entry ->
+                    viewModel.onIntent(
+                        GameImportIntent.SetAsSecretary(entry.kind, entry.assetId)
+                    )
                 }
             )
 
-            // Tab 文案只依赖「条目数 / 库内资源数」这两个数字：remember 一下，
-            // 避免每次重组都新建一个 List 让 BlyyTabRow 整行重组
-            val tabLabels = remember(state.entries.size, state.totalAssets) {
-                GameImportTab.entries.map { "${it.label}${countSuffix(state, it)}" }
+            GameImportTab.LIBRARY -> LibraryTab(
+                topInset = topInset,
+                state = state,
+                viewModel = viewModel,
+                onOpen = { asset ->
+                    val name = viewModel.displayNameFor(asset)
+                    if (asset.kind == GameAssetKind.LIVE2D) onOpenLive2d(asset.id, name)
+                    else openImportedAsset(asset, name)
+                },
+                onDetail = { detailAsset = it },
+                onRequestRename = { asset ->
+                    renameTarget = asset
+                    renameText = asset.id
+                },
+                onExport = { assets ->
+                    viewModel.onIntent(
+                        GameImportIntent.ExportAssets(assets.map { it.kind to it.id })
+                    )
+                },
+                onGoBundles = { viewModel.onIntent(GameImportIntent.SelectTab(GameImportTab.BUNDLES)) }
+            )
+        }
+    }
+
+    val headerBottom: @Composable () -> Unit = {
+        // Tab 文案只依赖「条目数 / 库内资源数」这两个数字：remember 一下，
+        // 避免每次重组都新建一个 List 让标签行整行重组
+        val tabLabels = remember(state.entries.size, state.totalAssets) {
+            GameImportTab.entries.map { "${it.label}${countSuffix(state, it)}" }
+        }
+        val selectedTabIndex = GameImportTab.entries.indexOf(state.tab)
+        val onTabSelected: (Int) -> Unit = { index ->
+            viewModel.onIntent(GameImportIntent.SelectTab(GameImportTab.entries[index]))
+        }
+        // Miuix：顶栏子树内有页面级 backdrop 时改走透明渐进模糊胶囊，
+        // 与船坞分段标签同一视觉；无 backdrop/旧主题保持官方实底 TabRow。
+        val topBarBackdrop = LocalMiuixTopBarBackdrop.current
+        if (isMiuixUi() && topBarBackdrop != null) {
+            val tabsModifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+            if (isRuntimeShaderSupported()) {
+                MiuixProgressiveGlassTabs(
+                    tabs = tabLabels,
+                    selectedIndex = selectedTabIndex,
+                    onSelect = onTabSelected,
+                    backdrop = topBarBackdrop,
+                    modifier = tabsModifier
+                )
+            } else {
+                // API<33 无 RuntimeShader：走官方 GlassSegmentedTabRow 自带实底降级。
+                GlassSegmentedTabRow(
+                    tabs = tabLabels,
+                    selectedIndex = selectedTabIndex,
+                    onSelect = onTabSelected,
+                    backdrop = topBarBackdrop,
+                    modifier = tabsModifier,
+                    surfaceAlpha = 1f
+                )
             }
+        } else {
             BlyyTabRow(
                 tabs = tabLabels,
-                selectedIndex = GameImportTab.entries.indexOf(state.tab),
-                onTabSelected = { index ->
-                    viewModel.onIntent(GameImportIntent.SelectTab(GameImportTab.entries[index]))
-                }
+                selectedIndex = selectedTabIndex,
+                onTabSelected = onTabSelected
             )
+        }
+        // 设备提示 / 结果横幅 / 错误横幅：Tab 之外统一渲染，资源库里操作也有反馈
+        GameImportStatusBar(
+            state = state,
+            onIntent = { viewModel.onIntent(it) }
+        )
+    }
 
-            // 设备提示 / 结果横幅 / 错误横幅：Tab 之外统一渲染，资源库里操作也有反馈
-            GameImportStatusBar(
-                state = state,
-                onIntent = { viewModel.onIntent(it) }
-            )
-
-            when (state.tab) {
-                GameImportTab.BUNDLES -> BundlesTab(
-                    state = state,
-                    viewModel = viewModel,
-                    entries = filteredEntries,
-                    searchQuery = searchQuery,
-                    onSearchChange = { searchQuery = it },
-                    onImport = { entry -> viewModel.onIntent(GameImportIntent.ImportEntry(entry)) },
-                    onImportAll = { paths ->
-                        viewModel.onIntent(GameImportIntent.ImportPending(paths))
+    if (isMiuixUi()) {
+        // Miuix：渐变底图作为录制层 underlay，Tab 行与状态条进入 GlassTopAppBar.bottomContent，
+        // 顶栏改走官方渐进模糊带；内容滚动到头部下方时透出虚化效果。
+        MiuixGlassScreenScaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            underlay = {
+                GaussianBlurBackdrop(
+                    source = backdropSource,
+                    fallbackBrush = backdropFallback,
+                    scrimBrush = backdropScrim,
+                    imageAlpha = 0.97f,
+                    modifier = Modifier.fillMaxSize()
+                ) {}
+            },
+            topBar = {
+                BlyyTopBar(
+                    title = "游戏资源导入",
+                    subtitle = if (state.entries.isEmpty()) {
+                        "支持 Live2D / SD 小人 / 动态皮肤 / 静态立绘"
+                    } else {
+                        "${state.importedCount}/${state.entries.size} 已导入 · 库内 ${state.totalAssets} 个资源"
                     },
-                    onOpen = { entry ->
-                        val name = viewModel.displayNameOfEntry(entry)
-                        if (entry.kind == GameAssetKind.LIVE2D) onOpenLive2d(entry.assetId, name)
-                        else {
-                            val cached = state.assets[entry.kind]
-                                ?.firstOrNull { it.id == entry.assetId }
-                            if (cached != null) openImportedAsset(cached, name)
-                            else onOpenAsset(entry.kind, entry.assetId, name)
+                    onBackClick = onBack,
+                    actions = {
+                        IconButton(
+                            onClick = { viewModel.onIntent(GameImportIntent.Scan) },
+                            enabled = !state.busy
+                        ) {
+                            Icon(
+                                Icons.Rounded.Refresh,
+                                contentDescription = "重新扫描",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     },
-                    onSetSecretary = { entry ->
-                        viewModel.onIntent(
-                            GameImportIntent.SetAsSecretary(entry.kind, entry.assetId)
-                        )
+                    bottomContent = headerBottom
+                )
+            }
+        ) { padding ->
+            tabBody(padding.calculateTopPadding())
+        }
+    } else {
+        GaussianBlurBackdrop(
+            source = backdropSource,
+            fallbackBrush = backdropFallback,
+            scrimBrush = backdropScrim,
+            imageAlpha = 0.97f,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                BlyyTopBar(
+                    title = "游戏资源导入",
+                    subtitle = if (state.entries.isEmpty()) {
+                        "支持 Live2D / SD 小人 / 动态皮肤 / 静态立绘"
+                    } else {
+                        "${state.importedCount}/${state.entries.size} 已导入 · 库内 ${state.totalAssets} 个资源"
+                    },
+                    onBackClick = onBack,
+                    actions = {
+                        IconButton(
+                            onClick = { viewModel.onIntent(GameImportIntent.Scan) },
+                            enabled = !state.busy
+                        ) {
+                            Icon(
+                                Icons.Rounded.Refresh,
+                                contentDescription = "重新扫描",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 )
-
-                GameImportTab.LIBRARY -> LibraryTab(
-                    state = state,
-                    viewModel = viewModel,
-                    onOpen = { asset ->
-                        val name = viewModel.displayNameFor(asset)
-                        if (asset.kind == GameAssetKind.LIVE2D) onOpenLive2d(asset.id, name)
-                        else openImportedAsset(asset, name)
-                    },
-                    onDetail = { detailAsset = it },
-                    onRequestRename = { asset ->
-                        renameTarget = asset
-                        renameText = asset.id
-                    },
-                    onExport = { assets ->
-                        viewModel.onIntent(
-                            GameImportIntent.ExportAssets(assets.map { it.kind to it.id })
-                        )
-                    },
-                    onGoBundles = { viewModel.onIntent(GameImportIntent.SelectTab(GameImportTab.BUNDLES)) }
-                )
+                headerBottom()
+                tabBody(0.dp)
             }
         }
     }

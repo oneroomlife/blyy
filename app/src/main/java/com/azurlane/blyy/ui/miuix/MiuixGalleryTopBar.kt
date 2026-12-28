@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,6 +53,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
 import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -224,17 +226,28 @@ private fun GalleryHeaderBody(
             val labels = tabs.map { it.switcherLabel }
             val selectedIndex = tabs.indexOf(archiveType).coerceAtLeast(0)
             if (backdrop != null) {
-                // 官方用法：GlassSegmentedTabRow 放在 GlassTopAppBar 的 bottomContent 中会自动继承
-                // 顶栏 backdrop/underlay。船坞要求标签始终为玻璃态，因此 surfaceAlpha 恒为 1，
-                // 不再在静止时退回平铺轨道（即使背景是纯色，也保留材质、描边与高光）。
-                GlassSegmentedTabRow(
-                    tabs = labels,
-                    selectedIndex = selectedIndex,
-                    onSelect = { index -> onSwitchArchive(tabs[index]) },
-                    backdrop = backdrop,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    surfaceAlpha = 1f
-                )
+                if (isRuntimeShaderSupported()) {
+                    // 透明渐进模糊轨道：不再铺官方默认的不透明白色 trackColor/actionBarMask，
+                    // 改用 miuix-blur 官方 progressiveTextureBlur（与顶栏渐进模糊带同向：顶部满强度、底部渐清），
+                    // 内层官方 GlassSegmentedTabRow 只保留指示器/标签/拖动交互。
+                    MiuixProgressiveGlassTabs(
+                        tabs = labels,
+                        selectedIndex = selectedIndex,
+                        onSelect = { index -> onSwitchArchive(tabs[index]) },
+                        backdrop = backdrop,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                    )
+                } else {
+                    // API<33 无 RuntimeShader：走官方 GlassSegmentedTabRow 自带实底降级。
+                    GlassSegmentedTabRow(
+                        tabs = labels,
+                        selectedIndex = selectedIndex,
+                        onSelect = { index -> onSwitchArchive(tabs[index]) },
+                        backdrop = backdrop,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        surfaceAlpha = 1f
+                    )
+                }
             } else {
                 MiuixTabRow(
                     tabs = labels,

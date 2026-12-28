@@ -63,7 +63,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyyPanel
 import com.azurlane.blyy.ui.components.BlyyPrimaryButton
 import com.azurlane.blyy.ui.components.BlyySecondaryButton
@@ -146,31 +146,37 @@ fun WatermarkEditorScreen(
         }
     }
 
-    AdaptiveScreenBackground {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                BlyyTopBar(
-                    title = "水印编辑",
-                    subtitle = "单指拖动照片 · 双指缩放",
-                    onBackClick = onBack,
-                    actions = {
-                        IconButton(onClick = {
-                            pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }) {
-                            Icon(
-                                Icons.Rounded.Image, "重新选择图片",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        IconButton(onClick = onRetake) {
-                            Icon(
-                                Icons.Rounded.PhotoCamera, "重新拍照",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
+    BlyyGlassTopBarScaffold(
+        topBar = {
+            BlyyTopBar(
+                title = "水印编辑",
+                subtitle = "单指拖动照片 · 双指缩放",
+                onBackClick = onBack,
+                actions = {
+                    IconButton(onClick = {
+                        pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }) {
+                        Icon(
+                            Icons.Rounded.Image, "重新选择图片",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                     }
-                )
-
+                    IconButton(onClick = onRetake) {
+                        Icon(
+                            Icons.Rounded.PhotoCamera, "重新拍照",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = padding.calculateTopPadding())
+            ) {
                 // ── 预览区 ──
                 EditorPreviewArea(
                     state = state,

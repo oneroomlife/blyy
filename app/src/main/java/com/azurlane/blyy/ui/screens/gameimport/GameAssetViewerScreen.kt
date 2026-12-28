@@ -50,6 +50,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.PaddingValues
+import com.azurlane.blyy.ui.miuix.MiuixGlassScreenScaffold
+import com.azurlane.blyy.ui.miuix.isMiuixUi
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.darkColorScheme
 import androidx.compose.ui.layout.ContentScale
 import coil.size.Size
 import androidx.compose.ui.text.style.TextAlign
@@ -186,14 +191,18 @@ fun GameAssetViewerScreen(onBack: () -> Unit) {
         )
     }
 
-    GaussianBlurBackdrop(
-        source = backdropSource,
-        fallbackBrush = backdropFallback,
-        scrimBrush = backdropScrim,
-        imageAlpha = 0.95f,
-        modifier = Modifier.fillMaxSize()
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+    ViewerGlassFrame(
+        isMiuix = isMiuixUi(),
+        background = {
+            GaussianBlurBackdrop(
+                source = backdropSource,
+                fallbackBrush = backdropFallback,
+                scrimBrush = backdropScrim,
+                imageAlpha = 0.95f,
+                modifier = Modifier.fillMaxSize()
+            ) {}
+        },
+        topBar = {
             BlyyTopBar(
                 title = asset?.let { viewModel.displayName(it) } ?: "游戏资源",
                 modifier = Modifier.graphicsLayer { alpha = contentAlpha.value },
@@ -242,7 +251,13 @@ fun GameAssetViewerScreen(onBack: () -> Unit) {
                     }
                 }
             )
-
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = padding.calculateTopPadding())
+        ) {
             if (asset?.isSpine == true && asset.skeletons.size > 1) {
                 SkeletonSelectorRow(
                     names = asset.skeletons,
@@ -367,6 +382,41 @@ fun GameAssetViewerScreen(onBack: () -> Unit) {
                         color = Color.White.copy(alpha = 0.8f)
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 资源查看器框架：
+ * - Miuix：暗色沉浸查看器固定使用深色 Miuix 配色 + MiuixGlassScreenScaffold，
+ *   底图录制在 underlay，顶栏走官方渐进模糊带（白色标题/图标在暗底上可读）；
+ * - 旧主题：保持原背景层 + Column(topBar, content) 结构不变。
+ */
+@Composable
+private fun ViewerGlassFrame(
+    isMiuix: Boolean,
+    background: @Composable () -> Unit,
+    topBar: @Composable () -> Unit,
+    content: @Composable (PaddingValues) -> Unit
+) {
+    if (isMiuix) {
+        MiuixGlassScreenScaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            underlay = { background() },
+            topBar = {
+                MiuixTheme(colors = darkColorScheme()) {
+                    topBar()
+                }
+            }
+        ) { padding -> content(padding) }
+    } else {
+        Box(modifier = Modifier.fillMaxSize()) {
+            background()
+            Column(modifier = Modifier.fillMaxSize()) {
+                topBar()
+                content(PaddingValues(0.dp))
             }
         }
     }

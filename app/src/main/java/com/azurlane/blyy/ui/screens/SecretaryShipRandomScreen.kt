@@ -20,6 +20,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,7 +62,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import coil.compose.AsyncImage
 import com.azurlane.blyy.data.model.Ship
 import com.azurlane.blyy.ui.theme.AppColors
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyyTopBar
 import com.azurlane.blyy.ui.theme.AppSpacing
 import com.azurlane.blyy.ui.theme.AppTypography
@@ -86,18 +87,21 @@ fun SecretaryShipRandomScreen(
         }
     }
 
-    AdaptiveScreenBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
+    BlyyGlassTopBarScaffold(
+        topBar = {
             BlyyTopBar(
                 title = "随机翻牌",
                 subtitle = "基于稀有度权重随机抽取",
                 onBackClick = onBack
             )
-
+        }
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(AppSpacing.Lg),
+                    .padding(AppSpacing.Lg)
+                    .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
                 contentAlignment = Alignment.Center
             ) {
             when {

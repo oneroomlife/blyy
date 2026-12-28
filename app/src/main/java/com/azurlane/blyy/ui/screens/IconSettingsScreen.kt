@@ -54,7 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.azurlane.blyy.R
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyyPrimaryButton
 import com.azurlane.blyy.ui.components.BlyySecondaryButton
 import com.azurlane.blyy.ui.components.BlyyTopBar
@@ -120,22 +120,23 @@ fun IconSettingsScreen(
         }
     }
 
-    AdaptiveScreenBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
+    BlyyGlassTopBarScaffold(
+        topBar = {
             BlyyTopBar(
                 title = "自定义 app 快捷方式",
                 subtitle = "从相册选择图片创建桌面快捷方式",
                 onBackClick = onBack
             )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = AppSpacing.Screen.Horizontal)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.Gap.Lg)
-            ) {
-                Spacer(modifier = Modifier.height(AppSpacing.Sm))
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = AppSpacing.Screen.Horizontal)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.Gap.Lg)
+        ) {
+            Spacer(modifier = Modifier.height(padding.calculateTopPadding() + AppSpacing.Sm))
 
                 // ── 大图标预览区 ──
                 IconPreviewCard(
@@ -174,8 +175,7 @@ fun IconSettingsScreen(
                     }
                 )
 
-                Spacer(modifier = Modifier.height(AppSpacing.Xxl))
-            }
+            Spacer(modifier = Modifier.height(AppSpacing.Xxl + padding.calculateBottomPadding()))
         }
     }
 }

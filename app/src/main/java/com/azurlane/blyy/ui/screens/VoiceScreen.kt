@@ -84,6 +84,8 @@ import com.azurlane.blyy.ui.components.BlyyPanel
 import com.azurlane.blyy.ui.components.BlyySkeletonList
 import com.azurlane.blyy.ui.components.BlyySpeechBubble
 import com.azurlane.blyy.ui.components.BlyyTopBar
+import com.azurlane.blyy.ui.miuix.MiuixGlassScreenScaffold
+import com.azurlane.blyy.ui.miuix.isMiuixUi
 import com.azurlane.blyy.ui.components.VoiceCardPreviewOverlay
 import com.azurlane.blyy.ui.theme.LocalUiStyle
 import com.azurlane.blyy.ui.theme.isCommandCenter
@@ -481,11 +483,12 @@ fun VoiceScreenContent(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        AnimatedBackground(avatarModel = avatarRequest.takeIf { effectiveAvatarUrl.isNotEmpty() })
-
-        Scaffold(
-            containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets(0.dp),
+        // Miuix：动态背景作为录制层 underlay 参与顶栏渐进模糊采样；旧主题仍由背景层 + Scaffold 承载。
+        VoiceGlassScaffold(
+            isMiuix = isMiuixUi(),
+            background = {
+                AnimatedBackground(avatarModel = avatarRequest.takeIf { effectiveAvatarUrl.isNotEmpty() })
+            },
             snackbarHost = { BlyySnackbarHost(hostState = snackbarHostState) },
             topBar = {
                 VoiceTopBar(
@@ -1310,6 +1313,53 @@ private fun VoiceItemRow(
     }
 }
 
+
+/**
+ * 语音页框架：
+ * - Miuix：MiuixGlassScreenScaffold，背景动画绘制在录制层 underlay，顶栏覆盖层走官方渐进模糊带；
+ *   底栏与 Snackbar 作为覆盖层保留在内容之上；内容仍按 padding.top 避让顶栏，粘性分组头不受遮挡。
+ * - 旧主题：保持原背景层 + Scaffold(topBar/bottomBar/snackbarHost) 结构不变。
+ */
+@Composable
+private fun VoiceGlassScaffold(
+    isMiuix: Boolean,
+    background: @Composable () -> Unit,
+    topBar: @Composable () -> Unit,
+    bottomBar: @Composable () -> Unit,
+    snackbarHost: @Composable () -> Unit,
+    content: @Composable (PaddingValues) -> Unit
+) {
+    if (isMiuix) {
+        MiuixGlassScreenScaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            underlay = { background() },
+            topBar = topBar
+        ) { padding ->
+            Box(modifier = Modifier.fillMaxSize()) {
+                content(padding)
+                Box(modifier = Modifier.align(Alignment.BottomCenter)) { bottomBar() }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 96.dp)
+                ) {
+                    snackbarHost()
+                }
+            }
+        }
+    } else {
+        background()
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0.dp),
+            snackbarHost = snackbarHost,
+            topBar = topBar,
+            bottomBar = bottomBar,
+            content = content
+        )
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -49,7 +49,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyySectionPanel
 import com.azurlane.blyy.ui.components.BlyyTopBar
 import com.azurlane.blyy.ui.theme.AppColors
@@ -72,22 +72,23 @@ fun AssistantConfigScreen(
     val commanderNickname by viewModel.commanderNickname.collectAsStateWithLifecycle()
     val verifyState by viewModel.playerVerifyState.collectAsStateWithLifecycle()
 
-    AdaptiveScreenBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
+    BlyyGlassTopBarScaffold(
+        topBar = {
             BlyyTopBar(
                 title = "助手配置",
                 subtitle = "碧蓝航线助手查询参数",
                 onBackClick = onBack
             )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(AppSpacing.Screen.Horizontal)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.Gap.Lg)
-            ) {
-                Spacer(modifier = Modifier.height(AppSpacing.Sm))
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(AppSpacing.Screen.Horizontal)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.Gap.Lg)
+        ) {
+            Spacer(modifier = Modifier.height(padding.calculateTopPadding() + AppSpacing.Sm))
 
                 BlyySectionPanel(
                     title = "查询参数",
@@ -201,8 +202,7 @@ fun AssistantConfigScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(AppSpacing.Xl))
-            }
+            Spacer(modifier = Modifier.height(AppSpacing.Xl + padding.calculateBottomPadding()))
         }
     }
 }

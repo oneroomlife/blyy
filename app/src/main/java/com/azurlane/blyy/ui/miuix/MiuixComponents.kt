@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -29,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
@@ -54,7 +57,12 @@ import com.azurlane.blyy.ui.components.DrawerMenuItem
 import com.azurlane.blyy.ui.components.drawerMenuItems
 import com.azurlane.blyy.viewmodel.ArchiveType
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.BlendColorEntry
+import top.yukonga.miuix.kmp.blur.BlurBlendMode
+import top.yukonga.miuix.kmp.blur.BlurDefaults
+import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
@@ -78,7 +86,14 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
+import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.glassShadow
+import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.material.edgeStroke
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
@@ -126,7 +141,8 @@ fun MiuixTopBar(
     subtitle: String? = null,
     onMenuClick: (() -> Unit)? = null,
     onBackClick: (() -> Unit)? = null,
-    actions: @Composable RowScope.() -> Unit = {}
+    actions: @Composable RowScope.() -> Unit = {},
+    bottomContent: @Composable () -> Unit = {}
 ) {
     val c = MiuixTheme.colorScheme
     val backIcon = remember { MiuixIcons.Symbol.Back.toImageVector() }
@@ -136,8 +152,15 @@ fun MiuixTopBar(
     // 标题+副标题在 52dp 紧凑栏内垂直居中：1.3× 可容纳，再大只保留标题，避免顶部被裁切。
     val accessibleSubtitle = if (LocalDensity.current.fontScale <= 1.3f) subtitle.orEmpty() else ""
     if (topBarBackdrop != null && topBarScrollBehavior != null) {
-        // 官方 GlassTopAppBar：progressiveBlur 在和滚动状态不符时关闭；页面内容录制在 backdrop 里，
-        // 顶栏是录制层外的覆盖层，渐进模糊带只采样其下方真实滚动内容，不会采样自己。
+        // 官方 GlassTopAppBar 显式滚动状态重载（与船坞顶栏同一标准）：
+        // 内容进入顶栏下方（contentOffset < 0）或越界回弹时显示渐进模糊带；
+        // 页面内容录制在 backdrop 里，顶栏是录制层外的覆盖层，模糊带只采样其下方真实滚动内容。
+        val isContentScrolled by remember(topBarScrollBehavior) {
+            derivedStateOf {
+                val state = topBarScrollBehavior.state
+                state.contentOffset < -1f || state.overscrollOffset < -1f
+            }
+        }
         GlassTopAppBar(
             title = title,
             subtitle = accessibleSubtitle,
@@ -146,6 +169,7 @@ fun MiuixTopBar(
             progressiveBlur = true,
             backdrop = topBarBackdrop,
             scrollBehavior = topBarScrollBehavior,
+            isContentScrolled = isContentScrolled,
             // 使用官方默认渐雾带：渐隐从底边内侧开始，并向顶栏下方延伸 BandOverhang，
             // 随实测标题/副标题高度自适应，不在本组件里自造第二套渐变。
             defaultWindowInsetsPadding = true,
@@ -173,52 +197,58 @@ fun MiuixTopBar(
                     }
                 }
             },
-            actions = actions
+            actions = actions,
+            // 官方 GlassTopAppBar bottomContent：搜索栏/筛选条/标签行进入顶栏头部，
+            // 渐进模糊带会按 bottomContent 高度自动调整渐隐起点，页面内容从整个头部下方滚入。
+            bottomContent = bottomContent
         )
         return
     }
-    SmallTopAppBar(
-        title = title,
-        subtitle = accessibleSubtitle,
-        modifier = modifier,
-        color = c.surface,
-        titleColor = c.onSurface,
-        subtitleColor = c.onSurfaceVariantSummary,
-        defaultWindowInsetsPadding = true,
-        navigationIcon = {
-            when {
-                onBackClick != null -> {
-                    IconButton(
-                        onClick = onBackClick,
-                        minWidth = 48.dp,
-                        minHeight = 48.dp
-                    ) {
-                        Icon(
-                            imageVector = backIcon,
-                            contentDescription = "返回",
-                            tint = c.onSurface,
-                            modifier = Modifier.size(24.dp)
-                        )
+    Column(modifier = modifier.fillMaxWidth()) {
+        SmallTopAppBar(
+            title = title,
+            subtitle = accessibleSubtitle,
+            modifier = Modifier.fillMaxWidth(),
+            color = c.surface,
+            titleColor = c.onSurface,
+            subtitleColor = c.onSurfaceVariantSummary,
+            defaultWindowInsetsPadding = true,
+            navigationIcon = {
+                when {
+                    onBackClick != null -> {
+                        IconButton(
+                            onClick = onBackClick,
+                            minWidth = 48.dp,
+                            minHeight = 48.dp
+                        ) {
+                            Icon(
+                                imageVector = backIcon,
+                                contentDescription = "返回",
+                                tint = c.onSurface,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                    onMenuClick != null -> {
+                        IconButton(
+                            onClick = onMenuClick,
+                            minWidth = 48.dp,
+                            minHeight = 48.dp
+                        ) {
+                            Icon(
+                                imageVector = menuIcon,
+                                contentDescription = "菜单",
+                                tint = c.onSurface,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
                     }
                 }
-                onMenuClick != null -> {
-                    IconButton(
-                        onClick = onMenuClick,
-                        minWidth = 48.dp,
-                        minHeight = 48.dp
-                    ) {
-                        Icon(
-                            imageVector = menuIcon,
-                            contentDescription = "菜单",
-                            tint = c.onSurface,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
-            }
-        },
-        actions = actions
-    )
+            },
+            actions = actions
+        )
+        bottomContent()
+    }
 }
 
 /**
@@ -232,6 +262,8 @@ fun MiuixGlassScreenScaffold(
     modifier: Modifier = Modifier,
     topBar: @Composable () -> Unit,
     floatingBottomInset: Dp = 0.dp,
+    containerColor: Color = MiuixTheme.colorScheme.surface,
+    underlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable (PaddingValues) -> Unit
 ) {
     val c = MiuixTheme.colorScheme
@@ -245,15 +277,17 @@ fun MiuixGlassScreenScaffold(
     } else {
         statusTop + 64.dp
     }
-    Box(modifier = modifier.fillMaxSize().background(c.surface)) {
+    Box(modifier = modifier.fillMaxSize().background(containerColor)) {
         // 录制层：内容全屏延伸到顶栏下方；顶栏在兄弟层，不会进入采样源。
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .layerBackdrop(backdrop)
-                .background(c.surface)
+                .background(containerColor)
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
         ) {
+            // 自定义底图（聊天背景、相机底图等）录制在内容层最底部，同样参与顶栏渐进模糊采样。
+            underlay()
             content(
                 PaddingValues(
                     start = 12.dp,
@@ -570,11 +604,13 @@ fun MiuixSectionPanel(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier = modifier.fillMaxWidth()) {
         SmallTitle(
             text = title,
-            modifier = Modifier.padding(start = 4.dp, top = 6.dp),
-            insideMargin = PaddingValues(vertical = 4.dp)
+            // 官方 SmallTitle 相对卡片边缩进 16dp（页 gutter 12dp + 16dp = 28dp 文字起点），
+            // 垂直沿用官方 8dp；此前 4dp 起始/4dp 纵距偏离 Miuix 规范。
+            modifier = Modifier.padding(start = 16.dp),
+            insideMargin = PaddingValues(vertical = 8.dp)
         )
         CompositionLocalProvider(LocalMiuixGrouped provides true) {
             MiuixCardView(
@@ -602,6 +638,76 @@ fun MiuixTabRow(
         onTabSelected = onTabSelected,
         modifier = modifier.fillMaxWidth()
     )
+}
+
+/**
+ * 透明渐进模糊分段标签轨道（miuix-blur 官方 `progressiveTextureBlur`）。
+ *
+ * 视觉上对应官方 `GlassTopAppBar` 的渐进模糊带：顶部模糊满强度、底部过渡到清晰，
+ * 胶囊本身只叠加随模糊淡出的表面色层、官方玻璃描边与投影，不绘制任何不透明轨道，
+ * 内容滚动到顶栏下方时可透出模糊的卡片画面；选中指示器、标签与拖动手势仍由官方
+ * `GlassSegmentedTabRow` 承担（关闭其自带材质，避免 actionBarMask 把轨道洗成实白）。
+ *
+ * 仅用于已有页面级 backdrop 的玻璃顶栏 `bottomContent` / 玻璃容器内；无 backdrop 的
+ * 普通页面（或 API<33 无 RuntimeShader）仍应使用 [MiuixTabRow] 或官方实底降级。
+ */
+@Composable
+fun MiuixProgressiveGlassTabs(
+    tabs: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    backdrop: Backdrop,
+    modifier: Modifier = Modifier
+) {
+    val c = MiuixTheme.colorScheme
+    val isDark = c.background.luminance() < 0.5f
+    val height = GlassSegmentedTabRowDefaults.Height
+    val trackShape = remember(height) { GlassShape(height / 2, smoothing = 0f) }
+    // curve > 1：模糊半径在胶囊大部分高度保持满强度，仅靠近底边时渐进衰减到清晰，
+    // 既保证标签可读的磨砂底，又保留顶栏同向的渐进模糊尾部。
+    val gradient = remember { ProgressiveBlur.Top.copy(curve = 3.2f) }
+    val blurColors = BlurDefaults.blurColors(
+        blendColors = listOf(
+            BlendColorEntry(
+                color = c.surfaceContainer.copy(alpha = if (isDark) 0.46f else 0.56f),
+                mode = BlurBlendMode.SrcOver
+            )
+        )
+    )
+    Box(
+        modifier = modifier
+            .height(height)
+            .glassShadow(trackShape, GlassShadows.Float)
+            .progressiveTextureBlur(
+                backdrop = backdrop,
+                shape = trackShape,
+                blurRadius = 64f,
+                gradient = gradient,
+                colors = blurColors
+            )
+            .edgeStroke(
+                shape = trackShape,
+                stroke = GlassEdgeStrokes.forTheme(
+                    isDark = isDark,
+                    light = GlassEdgeStrokes.MiddleLight,
+                    dark = GlassEdgeStrokes.MiddleDark
+                )
+            )
+    ) {
+        GlassSegmentedTabRow(
+            tabs = tabs,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            backdrop = backdrop,
+            modifier = Modifier.fillMaxWidth(),
+            // 关闭官方自带材质/轨道：玻璃底由外层渐进模糊提供，避免不透明白色覆盖。
+            surfaceAlpha = 0f,
+            trackColor = Color.Transparent,
+            stroke = null,
+            shadow = null,
+            material = null
+        )
+    }
 }
 
 @Suppress("DEPRECATION") // Miuix 0.9.5-rc06 官方 InputField 同样以 BasicTextField(value) 实现胶囊输入；保留兼容封装。

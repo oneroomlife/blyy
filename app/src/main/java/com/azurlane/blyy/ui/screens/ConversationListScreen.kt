@@ -89,6 +89,7 @@ import com.azurlane.blyy.ui.components.RobustAvatar
 import com.azurlane.blyy.ui.components.rememberBlyyHaptics
 import com.azurlane.blyy.ui.components.BlyyTopBar
 import com.azurlane.blyy.ui.miuix.MiuixEmptyState
+import com.azurlane.blyy.ui.miuix.MiuixGlassScreenScaffold
 import com.azurlane.blyy.ui.miuix.isMiuixUi
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.azurlane.blyy.ui.theme.AppAnimation
@@ -178,29 +179,41 @@ fun ConversationListScreen(
 
             // ── 主内容区 ──
             // imePadding 仅在此处应用：键盘弹出时只有主内容区收缩，导航栏保持全高
-            Column(modifier = Modifier.weight(1f).fillMaxHeight().imePadding()) {
-                JuusListHeader(
-                    isDark = isDark,
-                    isEditMode = isEditMode,
-                    onPlusClick = { showPlusDropdown = true },
-                    onMenuClick = onBack,
-                    showPlusDropdown = showPlusDropdown,
-                    onNewChatClick = {
-                        showPlusDropdown = false
-                        showNewChatSheet = true
-                    },
-                    onNewGroupClick = {
-                        showPlusDropdown = false
-                        showNewGroupSheet = true
-                    },
-                    onDismissDropdown = { showPlusDropdown = false },
-                    onExitEditMode = { isEditMode = false }
-                )
-
+            // Miuix 下走 MiuixGlassScreenScaffold：会话列表延伸到顶栏下方并触发渐进模糊带；
+            // 旧主题保持 Column(topBar, content) 结构不变。
+            JuusListGlassFrame(
+                isMiuix = isMiuix,
+                modifier = Modifier.weight(1f).fillMaxHeight().imePadding(),
+                containerColor = miuixColors.background,
+                topBar = {
+                    JuusListHeader(
+                        isDark = isDark,
+                        isEditMode = isEditMode,
+                        onPlusClick = { showPlusDropdown = true },
+                        onMenuClick = onBack,
+                        showPlusDropdown = showPlusDropdown,
+                        onNewChatClick = {
+                            showPlusDropdown = false
+                            showNewChatSheet = true
+                        },
+                        onNewGroupClick = {
+                            showPlusDropdown = false
+                            showNewGroupSheet = true
+                        },
+                        onDismissDropdown = { showPlusDropdown = false },
+                        onExitEditMode = { isEditMode = false }
+                    )
+                }
+            ) { padding ->
                 // 会话列表
                 if (conversations.isEmpty()) {
                     if (isMiuix) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = padding.calculateTopPadding()),
+                            contentAlignment = Alignment.Center
+                        ) {
                             MiuixEmptyState(
                                 icon = Icons.Rounded.ChatBubbleOutline,
                                 title = "暂无对话",
@@ -258,7 +271,10 @@ fun ConversationListScreen(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp
+                            start = 12.dp,
+                            end = 12.dp,
+                            top = padding.calculateTopPadding() + 4.dp,
+                            bottom = padding.calculateBottomPadding() + 12.dp
                         )
                     ) {
                         items(orderedList.size, key = { orderedList[it].id }, contentType = { "conversation" }) { index ->
@@ -458,6 +474,34 @@ fun ConversationListScreen(
             },
             onDismiss = { showConfigMissingDialog = false }
         )
+    }
+}
+
+/**
+ * 啾信会话列表内容框架：
+ * - Miuix：MiuixGlassScreenScaffold（内容录制 + 顶栏渐进模糊带），content 收到顶栏实测高度 padding；
+ * - 旧主题：保持 Column(topBar, content) 结构，padding 为 0。
+ */
+@Composable
+private fun JuusListGlassFrame(
+    isMiuix: Boolean,
+    modifier: Modifier,
+    containerColor: Color,
+    topBar: @Composable () -> Unit,
+    content: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit
+) {
+    if (isMiuix) {
+        MiuixGlassScreenScaffold(
+            modifier = modifier,
+            containerColor = containerColor,
+            topBar = topBar,
+            content = content
+        )
+    } else {
+        Column(modifier = modifier) {
+            topBar()
+            content(androidx.compose.foundation.layout.PaddingValues(0.dp))
+        }
     }
 }
 

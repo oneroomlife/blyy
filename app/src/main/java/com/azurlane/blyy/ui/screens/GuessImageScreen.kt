@@ -63,7 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.media3.common.util.UnstableApi
 import coil.compose.AsyncImage
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyyConfirmDialog
 import com.azurlane.blyy.ui.components.BlyyHaptic
 import com.azurlane.blyy.ui.components.rememberBlyyHaptics
@@ -208,8 +208,8 @@ private fun ModernGuessImageContent(
     // 答对/已揭示答案后，主操作切换为"下一题"（主次按钮互换引导下一步）
     val answered = state.lastResult == GuessResult.CORRECT || state.showAnswer
 
-    AdaptiveScreenBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
+    BlyyGlassTopBarScaffold(
+        topBar = {
             GuessTopBar(
                 title = "看图识舰娘",
                 subtitle = "观察立绘，猜出舰娘",
@@ -217,15 +217,21 @@ private fun ModernGuessImageContent(
                 onBack = onBack,
                 onHistory = onHistory
             )
-
+        }
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = AppSpacing.Lg)
-                    .verticalScroll(scrollState),
+                    .verticalScroll(scrollState)
+                    .padding(bottom = padding.calculateBottomPadding()),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.Md),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                if (padding.calculateTopPadding() > 0.dp) {
+                    Spacer(modifier = Modifier.height(padding.calculateTopPadding()))
+                }
                 GuessDifficultySelector(
                     current = state.difficulty,
                     options = listOf(

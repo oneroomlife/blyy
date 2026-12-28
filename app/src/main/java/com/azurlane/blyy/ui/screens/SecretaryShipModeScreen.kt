@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,7 +81,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.components.BlyyGlassTopBarScaffold
 import com.azurlane.blyy.ui.components.BlyyPanel
 import com.azurlane.blyy.ui.components.BlyySectionPanel
 import com.azurlane.blyy.ui.components.BlyySettingsRow
@@ -126,22 +127,24 @@ fun SecretaryShipModeScreen(
         onEnsureSdLinkLoaded()
     }
 
-    AdaptiveScreenBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
+    BlyyGlassTopBarScaffold(
+        topBar = {
             BlyyTopBar(
                 title = "今日秘书舰",
                 subtitle = if (secretaryState.shipName.isNotEmpty()) "当前：${secretaryState.shipName}" else "选择你的专属秘书",
                 onBackClick = onBack
             )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(AppSpacing.Screen.Horizontal)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.Gap.Lg)
-            ) {
-                Spacer(modifier = Modifier.height(AppSpacing.Sm))
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(AppSpacing.Screen.Horizontal)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = padding.calculateBottomPadding()),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.Gap.Lg)
+        ) {
+            Spacer(modifier = Modifier.height(padding.calculateTopPadding() + AppSpacing.Sm))
 
                 // 选择秘书舰的方式：使用自定义透明背景 Section，
                 // 让 ModeOptionCard 各自保持独立 BlyyPanel 卡片背景，
@@ -255,7 +258,6 @@ fun SecretaryShipModeScreen(
                         }
                     }
                 }
-            }
         }
     }
 }

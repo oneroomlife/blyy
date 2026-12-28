@@ -19,6 +19,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -136,6 +138,8 @@ import com.azurlane.blyy.data.model.PersonaConfig
 import com.azurlane.blyy.data.model.Ship
 import com.azurlane.blyy.data.model.getGroupPosition
 import com.azurlane.blyy.ui.components.AdaptiveScreenBackground
+import com.azurlane.blyy.ui.miuix.MiuixGlassScreenScaffold
+import com.azurlane.blyy.ui.miuix.isMiuixUi
 import com.azurlane.blyy.ui.components.BlyyBottomSheet
 import com.azurlane.blyy.ui.components.BlyyConfirmDialog
 import com.azurlane.blyy.ui.components.BlyyFormDialog
@@ -172,6 +176,71 @@ import com.azurlane.blyy.ui.screens.chat.MessageBubble
 import com.azurlane.blyy.ui.screens.chat.MessageEditSheet
 import com.azurlane.blyy.ui.screens.chat.TypingIndicator
 import com.azurlane.blyy.ui.screens.chat.UserConfigDialog
+
+/**
+ * 聊天背景层：彩色/图片壁纸 + 可读性遮罩。
+ * Miuix 下作为 MiuixGlassScreenScaffold 录制层的 underlay，参与顶栏渐进模糊采样。
+ */
+@Composable
+private fun ChatBackgroundLayer(
+    bgColor: Color,
+    bgUrl: String,
+    isDark: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier.fillMaxSize().background(bgColor)) {
+        if (bgUrl.isNotBlank()) {
+            AsyncImage(
+                model = bgUrl,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+            // 半透明遮罩层：确保消息气泡在复杂背景下仍可读
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(if (isDark) Color.Black.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.3f))
+            )
+        }
+    }
+}
+
+/**
+ * 聊天页框架：
+ * - Miuix：MiuixGlassScreenScaffold + 录制层 underlay，顶栏走官方渐进模糊带，消息列表从顶栏下方滚入；
+ * - 旧主题：保持原背景层 + Column(topBar, content) 结构。
+ */
+@Composable
+private fun ChatGlassFrame(
+    isMiuix: Boolean,
+    bgColor: Color,
+    bgUrl: String,
+    isDark: Boolean,
+    topBar: @Composable () -> Unit,
+    content: @Composable ColumnScope.(PaddingValues) -> Unit
+) {
+    if (isMiuix) {
+        MiuixGlassScreenScaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            underlay = { ChatBackgroundLayer(bgColor = bgColor, bgUrl = bgUrl, isDark = isDark) },
+            topBar = topBar
+        ) { padding ->
+            Column(modifier = Modifier.fillMaxSize()) {
+                content(padding)
+            }
+        }
+    } else {
+        Box(modifier = Modifier.fillMaxSize().background(bgColor)) {
+            ChatBackgroundLayer(bgColor = Color.Transparent, bgUrl = bgUrl, isDark = isDark)
+            Column(modifier = Modifier.fillMaxSize()) {
+                topBar()
+                content(PaddingValues(0.dp))
+            }
+        }
+    }
+}
 
 @OptIn(kotlinx.coroutines.FlowPreview::class)
 @Composable
@@ -250,26 +319,14 @@ fun JiuxinChatScreen(
     val sessionBgUrl = currentSession?.backgroundUrl ?: ""
     val effectiveBackgroundUrl = sessionBgUrl.ifBlank { chatBackgroundUrl }
 
-    Box(modifier = Modifier.fillMaxSize().background(chatBgFallback)) {
-        // 自定义聊天背景图片层（半透明覆盖，保证消息气泡可读性）
-        if (effectiveBackgroundUrl.isNotBlank()) {
-            AsyncImage(
-                model = effectiveBackgroundUrl,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
-            // 半透明遮罩层：确保消息气泡在复杂背景下仍可读
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(if (isDark) Color.Black.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.3f))
-            )
-        }
-        // 聊天内容层
-        Column(modifier = Modifier.fillMaxSize()) {
-            val isGroupChat = currentSession?.isGroup == true
-            val groupMemberCount = currentSession?.groupMembers?.size ?: 0
+    val isGroupChat = currentSession?.isGroup == true
+    val groupMemberCount = currentSession?.groupMembers?.size ?: 0
+    ChatGlassFrame(
+        isMiuix = isMiuixUi(),
+        bgColor = chatBgFallback,
+        bgUrl = effectiveBackgroundUrl,
+        isDark = isDark,
+        topBar = {
             JuusChatTopBar(
                 title = if (isGroupChat) currentSession?.name?.ifBlank { "群聊" } ?: "群聊" else jiuxinName.ifBlank { "啾信" },
                 subtitle = when {
@@ -284,14 +341,21 @@ fun JiuxinChatScreen(
                 onSettingsClick = if (isGroupChat) ({ showMemberPanel = true }) else onNavigateToShipConfig,
                 isDark = isDark
             )
-
-            // 空状态：无会话时显示引导（全部删除后不自动创建新会话）
-            if (currentSessionId.isBlank()) {
+        }
+    ) { padding ->
+        // 空状态：无会话时显示引导（全部删除后不自动创建新会话）
+        if (currentSessionId.isBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = padding.calculateTopPadding())
+            ) {
                 EmptyChatState(
                     isDark = isDark,
                     onBack = onBack
                 )
-            } else {
+            }
+        } else {
 
             val listState = rememberLazyListState()
             val density = LocalDensity.current
@@ -391,6 +455,8 @@ fun JiuxinChatScreen(
                     .weight(1f)
                     .fillMaxWidth(),
                 state = listState,
+                // Miuix 玻璃顶栏：消息列表延伸到顶栏下方，初始内容用顶栏实测高度避让
+                contentPadding = PaddingValues(top = padding.calculateTopPadding()),
                 verticalArrangement = Arrangement.spacedBy(0.dp) // 间距由 item 自身控制（组间12dp/组内4dp）
             ) {
                 item(key = "top_spacer", contentType = "spacer") {
@@ -520,8 +586,7 @@ fun JiuxinChatScreen(
                 },
                 onPlusClick = { showUserConfigDialog = true }
             )
-            } // end else (currentSessionId.isNotBlank())
-        }
+        } // end else (currentSessionId.isNotBlank())
     }
 
     // ── 历史对话面板 ──
